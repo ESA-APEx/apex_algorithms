@@ -145,7 +145,7 @@
       "rel": "thumbnail",
       "type": "image/png",
       "title": "Thumbnail image",
-      "href": "[THUMBNAIL_URL]"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/dhi/world_water_toolbox/records/thumbnail.png"
     }
   ]
 }
