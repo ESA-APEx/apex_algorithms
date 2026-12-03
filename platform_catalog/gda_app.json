@@ -48,13 +48,13 @@
     },
     {
       "rel": "logo-dark",
-      "type": "image/png",
+      "type": "image/svg",
       "title": "MEEO Logo",
       "href": "https://cloud.services.meeo.it/f/953183fe14a74ea7844b/"
     },
     {
       "rel": "logo-light",
-      "type": "image/png",
+      "type": "image/svg",
       "title": "MEEO logo",
       "href": "https://cloud.services.meeo.it/f/bd6c6c0e85f345abb3c0/"
     }
