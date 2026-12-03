@@ -36,27 +36,27 @@
       }
     ],
     "themes": [],
-    "license": "other"
+    "license": "MIT"
   },
   "linkTemplates": [],
   "links": [
     {
       "rel": "website",
       "type": "text/html",
-      "title": "MEEO",
-      "href": "https://meeo.it"
+      "title": "GDA APP",
+      "href": "https://app-gda.esa.int/"
     },
     {
       "rel": "logo-dark",
-      "type": "image/svg",
-      "title": "MEEO Logo",
-      "href": "https://cloud.services.meeo.it/f/953183fe14a74ea7844b/"
+      "type": "image/png",
+      "title": "GDA APP Logo",
+      "href": "https://cloud.services.meeo.it/seafhttp/f/d8c99a0876a84dba97f2/?op=view"
     },
     {
       "rel": "logo-light",
-      "type": "image/svg",
-      "title": "MEEO logo",
-      "href": "https://cloud.services.meeo.it/f/bd6c6c0e85f345abb3c0/"
+      "type": "image/png",
+      "title": "GDA APP logo",
+      "href": "https://cloud.services.meeo.it/seafhttp/f/d8c99a0876a84dba97f2/?op=view"
     }
   ]
 }
