@@ -107,6 +107,11 @@ def get_input_area_km2(scenario: BenchmarkScenario) -> float | None:
 
 
 def collect_metrics_from_scenario_inputs(scenario: BenchmarkScenario, track_metric: MetricsTracker):
-    area = get_input_area_km2(scenario)
+    try:
+        area = get_input_area_km2(scenario)
+    except Exception:
+        # A failure to determine the area should not fail the benchmark.
+        _log.warning(f"Failed to get input area of scenario {scenario.id!r}", exc_info=True)
+        return
     if area is not None:
         track_metric(_AREA_METRIC, area)

@@ -62,6 +62,19 @@ def test_get_input_area_km2_unavailable(arguments, dummy_tracker):
     assert dummy_tracker.data == []
 
 
+def test_collect_metrics_from_scenario_inputs(dummy_tracker):
+    scenario = _scenario(spatial_extent={"west": 500000, "south": 5645000, "east": 508000, "north": 5657000, "crs": 32631})
+    collect_metrics_from_scenario_inputs(scenario, track_metric=dummy_tracker)
+    assert dummy_tracker.data == [("results:proj:bbox:area:utm:km2", pytest.approx(96, rel=0.01))]
+
+
+def test_collect_metrics_from_scenario_inputs_malformed(dummy_tracker):
+    scenario = _scenario()
+    scenario.process_graph = {"p1": None}
+    collect_metrics_from_scenario_inputs(scenario, track_metric=dummy_tracker)
+    assert dummy_tracker.data == []
+
+
 class _DummyTracker:
     def __init__(self):
         self.data = []
