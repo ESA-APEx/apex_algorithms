@@ -14,7 +14,7 @@
             "north": 1.373
           }
         },
-        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/16edbf70722c7f3d2b533fb492dbdd7e2ff4eabd/algorithm_catalog/assimila/leon_p6/openeo_udp/leon_p6.json",
+        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/LEON-P6/algorithm_catalog/assimila/leon_p6/openeo_udp/leon_p6.json",
         "process_id": "leon_p6"
       },
       "save_result": {
