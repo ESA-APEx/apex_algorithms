@@ -79,7 +79,7 @@
       "rel": "application",
       "type": "application/vnd.openeo+json;type=process",
       "title": "openEO Process Definition",
-      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/5fb033272f0f283fe2f7cc68c47237382cec11e7/algorithm_catalog/assimila/leon_p6/openeo_udp/leon_p6.json"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/00c53b613c9f7cc91574eb854f880895c2692654/algorithm_catalog/assimila/leon_p6/openeo_udp/leon_p6.json"
     },
     {
       "rel": "code",
@@ -109,7 +109,7 @@
       "rel": "webapp",
       "type": "text/html",
       "title": "OpenEO Web Editor",
-      "href": "https://editor.openeo.org/?wizard=UDP&wizard%7Eprocess=leon_p6&wizard%7EprocessUrl=https%3A%2F%2Fraw.githubusercontent.com%2FESA-APEx%2Fapex_algorithms%2F5fb033272f0f283fe2f7cc68c47237382cec11e7%2Falgorithm_catalog%2Fassimila%2Fleon_p6%2Fopeneo_udp%2Fleon_p6.json&server=https%3A%2F%2Fopeneofed.dataspace.copernicus.eu"
+      "href": "https://editor.openeo.org/?wizard=UDP&wizard%7Eprocess=leon_p6&wizard%7EprocessUrl=https%3A%2F%2Fraw.githubusercontent.com%2FESA-APEx%2Fapex_algorithms%2F00c53b613c9f7cc91574eb854f880895c2692654%2Falgorithm_catalog%2Fassimila%2Fleon_p6%2Fopeneo_udp%2Fleon_p6.json&server=https%3A%2F%2Fopeneofed.dataspace.copernicus.eu"
     }
   ]
 }
