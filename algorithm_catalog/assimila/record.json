@@ -40,13 +40,13 @@
       "rel": "logo-light",
       "type": "image/png",
       "title": "Logo",
-      "href": "TODO"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/LEON-P6/algorithm_catalog/assimila/images/Assimila-Logo-White-Lg.png"
     },
     {
       "rel": "logo-dark",
       "type": "image/png",
       "title": "Logo",
-      "href": "TODO"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/LEON-P6/algorithm_catalog/assimila/images/Assimila-Logo-Lg.png"
     }
   ]
 }
