@@ -14,6 +14,7 @@ from apex_algorithm_qa_tools.benchmarks.runners.factory import (
     create_benchmark_runner
 )
 
+from apex_algorithm_qa_tools.benchmarks.area import collect_metrics_from_scenario_inputs
 from apex_algorithm_qa_tools.benchmarks.common import (
     analyse_results_comparison_exception, 
     collect_metrics_from_job_metadata, 
@@ -116,6 +117,7 @@ def test_run_benchmark(
             artifacts.job_metadata,
             track_metric=track_metric,
         )
+        collect_metrics_from_scenario_inputs(scenario, track_metric=track_metric)
         collect_metrics_from_results_metadata(
             artifacts.results_metadata,
             track_metric=track_metric,
