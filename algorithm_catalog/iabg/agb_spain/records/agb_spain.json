@@ -1,0 +1,125 @@
+{
+  "id": "agb_spain",
+  "type": "Feature",
+  "conformsTo": [
+    "https://www.opengis.net/spec/ogcapi-records-1/1.0/req/record-core",
+    "https://apex.esa.int/core/openeo-udp"
+  ],
+  "geometry": null,
+  "properties": {
+    "created": "2026-12-03T00:00:00Z",
+    "updated": "2026-12-07T00:00:00Z",
+    "type": "service",
+    "title": "Above-ground biomass, 10 m",
+    "description": "Above-ground biomass (AGB) on the 10 m Sentinel-2 grid, from Sentinel-1 and Sentinel-2.",
+    "keywords": [
+      "Forests",
+      "Sentinel-2",
+      "Sentinel-1"
+    ],
+    "language": {
+      "code": "en-US",
+      "name": "English (United States)"
+    },
+    "languages": [
+      {
+        "code": "en-US",
+        "name": "English (United States)"
+      }
+    ],
+    "contacts": [
+      {
+        "name": "Jose Cortes",
+        "emails": [
+          {
+            "value": "cortes-resendiz@iabg.de"
+          }
+        ],
+        "roles": [
+          "Author"
+        ]
+      }
+    ],
+    "themes": [
+      {
+        "concepts": [
+          {
+            "id": "Sentinel-1",
+            "url": "https://dataspace.copernicus.eu/explore-data/data-collections/sentinel-data/sentinel-1"
+          },
+          {
+            "id": "Sentinel-2",
+            "url": "https://dataspace.copernicus.eu/data-collections/copernicus-sentinel-data/sentinel-2"
+          }
+        ],
+        "scheme": "https://gcmd.earthdata.nasa.gov/kms/concepts/concept_scheme/sciencekeywords"
+      }
+    ],
+    "formats": [
+      {
+        "name": "GeoTIFF"
+      }
+    ],
+    "license": "Proprietary",
+    "visibility": "private",
+    "cost_estimate": 0.5,
+    "cost_unit": "credits per km2, plus about 14 credits fixed per job"
+  },
+  "linkTemplates": [],
+  "links": [
+    {
+      "rel": "application",
+      "type": "application/vnd.openeo+json;type=process",
+      "title": "openEO Process Definition",
+      "href": "../openeo_udp/agb_spain.json"
+    },
+    {
+      "rel": "service",
+      "type": "application/json",
+      "title": "CDSE openEO federation",
+      "href": "https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "platform",
+      "type": "application/json",
+      "title": "CDSE",
+      "href": "../../../../platform_catalog/cdse_openeo_federation.json"
+    },
+    {
+      "rel": "provider",
+      "type": "application/json",
+      "title": "IABG",
+      "href": "../../record.json"
+    },
+    {
+      "rel": "about",
+      "type": "text/html",
+      "title": "Project repository",
+      "href": "https://github.com/jcortesr/eocm"
+    },
+    {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "openEO Web Editor",
+      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=agb_spain&wizard~processUrl=https://raw.githubusercontent.com/jcortesr/eocm/v0.1.2/apex_service/openeo_udp/agb_spain.json&server=https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "thumbnail",
+      "type": "image/png",
+      "title": "Thumbnail image",
+      "href": "./thumbnail.png"
+    },
+    {
+      "rel": "preview",
+      "type": "image/png",
+      "title": "Example result",
+      "href": "https://raw.githubusercontent.com/jcortesr/eocm/v0.1.2/apex_service/images/preview.png"
+    },
+    {
+      "rel": "example-output",
+      "type": "image/tiff; application=geotiff",
+      "title": "Example output",
+      "href": "https://raw.githubusercontent.com/jcortesr/eocm/v0.1.2/apex_service/example/agb_spain_2026.tif"
+    }
+  ]
+}
