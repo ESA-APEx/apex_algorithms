@@ -139,6 +139,7 @@
               "Forests",
               "Statistics",
               "Change Detection Services",
+              "Surface Water",
               "Urban Heat Island",
               "Land Surface Temperature",
               "Climate",
@@ -433,7 +434,18 @@
         },
         "license": {
           "type": "string",
-          "description": "License that is applicable for the APEx service."
+          "description": "License that is applicable for the APEx service. (Extend the list as needed.)",
+          "enum": [
+            "Proprietary",
+            "MIT",
+            "Apache-2.0",
+            "CC-BY-SA-4.0",
+            "CC-BY-4.0",
+            "CC-BY-NC",
+            "CC-BY-SA-4.0",
+            "GPLV3.0",
+            "Other"
+          ]
         },
         "certification": {
           "type": "object",

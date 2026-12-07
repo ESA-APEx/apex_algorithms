@@ -90,7 +90,11 @@
         "name": "netCDF"
       }
     ],
-    "license": "CC-BY-4.0"
+    "license": "CC-BY-4.0",
+    "certification": {
+      "category": "validated",
+      "funding": "other"
+    }
   },
   "linkTemplates": [],
   "links": [
@@ -131,9 +135,15 @@
       "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=ppi&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/main/algorithm_catalog/vito/ppi/openeo_udp/ppi.json&server=https://openeofed.dataspace.copernicus.eu"
     },
     {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "APEx Geospatial Explorer",
+      "href": "https://explorer.apex.esa.int/workflows/vito/ppi"
+    },
+    {
       "rel": "platform",
       "type": "application/json",
-      "title": "CDSE openEO federation",
+      "title": "CDSE",
       "href": "../../../../platform_catalog/cdse_openeo_federation.json"
     }
   ]

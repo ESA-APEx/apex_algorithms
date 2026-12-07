@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `get_algorithm()`; directory listings now honor the configured branch.
 
 ### Fixed
+- Benchmark area metric (`results:proj:bbox:area:utm:km2`) is now the area of the
+  scenario input extent instead of the area of the output rasters (UTM only).
 - Ignore non-UDP application links (such as CWL packages) when parsing UDP
   metadata, allowing detailed discovery across the complete catalog.
 
