@@ -14,7 +14,7 @@
             "north": 1.373
           }
         },
-        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/00c53b613c9f7cc91574eb854f880895c2692654/algorithm_catalog/assimila/leon_p6/openeo_udp/leon_p6.json",
+        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/15cbf429b62b99770ecae509669c388cc4c32922/algorithm_catalog/assimila/leon_p6/openeo_udp/leon_p6.json",
         "process_id": "leon_p6"
       },
       "save_result": {
@@ -27,6 +27,11 @@
         "process_id": "save_result",
         "result": true
       }
+    },
+    "job_options": {
+      "executor-memory": "2G",
+      "executor-memoryOverhead": "3G",
+      "python-memory": "0b"
     },
     "reference_data": {
       "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP306!tests_test_benchmarks.py__test_run_benchmark_leon_p6_!actual/job-results.json",
