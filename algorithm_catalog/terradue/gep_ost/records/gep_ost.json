@@ -73,7 +73,11 @@
         "name": "JPEG"
       }
     ],
-    "license": "CC-BY-4.0"
+    "license": "CC-BY-4.0",
+    "certification": {
+      "category": "validated",
+      "funding": "esa"
+    }
   },
   "linkTemplates": [],
   "links": [
@@ -92,7 +96,7 @@
     {
       "rel": "platform",
       "type": "application/json",
-      "title": "CDSE openEO federation",
+      "title": "GEP",
       "href": "../../../../platform_catalog/gep.json"
     },
     {
@@ -105,7 +109,7 @@
       "rel": "service",
       "type": "application/json",
       "title": "Service Endpoint",
-      "href": "https://ades.gep.terradue.com/gep/wps3/processes/opensartoolkit-1_0_24"
+      "href": "https://processing.geohazards-tep.eu/44454d3235313539/processes/s1-insar-v1-4-0"
     },
     {
       "rel": "about",

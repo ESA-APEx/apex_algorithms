@@ -31,7 +31,9 @@
       {
         "name": "Adriaan Keurhorst",
         "email": "adriaan.keurhorst@compass.ie",
-        "roles": ["Author"]
+        "roles": [
+          "Author"
+        ]
       }
     ],
     "themes": [
@@ -43,14 +45,18 @@
         ],
         "scheme": "https://gcmd.earthdata.nasa.gov/kms/concepts/concept_scheme/sciencekeywords"
       }
-    ]
+    ],
+    "certification": {
+      "category": "validated",
+      "funding": "other"
+    }
   },
   "links": [
     {
       "rel": "platform",
       "href": "../../../../platform_catalog/cdse_openeo_federation.json",
       "type": "application/json",
-      "title": "Copernicus Data Space openEO Backend"
+      "title": "CDSE"
     },
     {
       "rel": "provider",
@@ -105,6 +111,12 @@
       "type": "text/html",
       "title": "OpenEO Web Editor",
       "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=UHI_per_pixel&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/compass_informatics/UHI_per_pixel/openeo_udp/UHI_per_pixel.json&server=https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "APEx Geospatial Explorer",
+      "href": "https://explorer.apex.esa.int/workflows/compass_informatics/UHI_per_pixel"
     }
   ]
 }
