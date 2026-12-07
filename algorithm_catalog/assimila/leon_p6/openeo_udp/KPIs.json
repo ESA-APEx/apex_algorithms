@@ -378,5 +378,10 @@
       "default": 0.1,
       "optional": true
     }
-  ]
+  ],
+  "default_job_options": {
+    "executor-memory": "4G",
+    "executor-memoryOverhead": "4G",
+    "python-memory": "disable"
+  }
 }
