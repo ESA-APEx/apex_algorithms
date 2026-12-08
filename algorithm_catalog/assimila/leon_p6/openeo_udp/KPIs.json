@@ -63,21 +63,15 @@
         },
         "process": {
           "process_graph": {
-            "runudf1": {
-              "process_id": "run_udf",
+            "gt1": {
+              "process_id": "gt",
               "arguments": {
-                "context": {
-                  "operator": "gt",
-                  "argument": {
-                    "from_parameter": "cropland_probability_threshold"
-                  }
-                },
-                "data": {
+                "x": {
                   "from_parameter": "x"
                 },
-                "runtime": "Python",
-                "udf": "\"\"\"\nThis is an openEO UDF (User Defined Function).\nhttps://open-eo.github.io/openeo-python-client/udf.html\n\nIt targets the \"python\" runtime, version 3.11.\nhttps://openeofed.dataspace.copernicus.eu/?discover=0&udf-runtime=Python\n\"\"\"\n\nfrom typing import TypedDict\n\nimport numpy as np\nimport xarray as xr\n\nfrom openeo.udf import inspect\n\nLOG_CODE = \"binary_operator\"\n\n\nclass Context(TypedDict):\n    operator: str\n    argument: float | int\n\n\nOPERATORS = {\n    \"gte\": np.greater_equal,\n    \"gt\": np.greater,\n    \"lte\": np.less_equal,\n    \"lt\": np.less,\n}\n\n\ndef apply_datacube(cube: xr.DataArray, context: Context) -> xr.DataArray:\n    \"\"\"\n    Apply a binary (2 argument) operator to a cube.\n\n    Example:\n\n    ```\n    context.operator = \"gte\"\n    context.argument = 30\n    result = (cube >= 30)\n    ```\n\n    Why not just use native openEO processes?\n    Because there seems to be a bug related to Parameters.\n    https://forum.dataspace.copernicus.eu/t/udp-parameter-not-applied/5282/3\n\n    Arguments:\n        cube: xarray DataArray\n        context: user-provided arguments.\n    \"\"\"\n    # parse and validate context\n    operator_name = context[\"operator\"]\n    try:\n        operator = OPERATORS[operator_name]\n    except KeyError:\n        raise ValueError(f\"Invalid operator: {operator_name}\")\n\n    argument = context[\"argument\"]\n    if not isinstance(argument, float | int):\n        raise TypeError(f\"Invalid argument: {argument}\")\n\n    inspect(\n        message=f\"applying {operator_name}(cube, {argument})\",\n        code=LOG_CODE,\n        level=\"debug\",\n    )\n\n    return operator(cube, argument)\n",
-                "version": "3.11"
+                "y": {
+                  "from_parameter": "cropland_probability_threshold"
+                }
               },
               "result": true
             }
@@ -148,7 +142,7 @@
         "dimension": "bands",
         "process": {
           "process_graph": {
-            "runudf2": {
+            "runudf1": {
               "process_id": "run_udf",
               "arguments": {
                 "context": {
@@ -176,48 +170,6 @@
         }
       }
     },
-    "loadurl1": {
-      "process_id": "load_url",
-      "arguments": {
-        "format": "GeoJSON",
-        "url": "https://github.com/wmgeolab/geoBoundaries/raw/9469f09/releaseData/gbHumanitarian/UGA/ADM4/geoBoundaries-UGA-ADM4.geojson"
-      }
-    },
-    "applydimension2": {
-      "process_id": "apply_dimension",
-      "arguments": {
-        "context": {
-          "spatial_extent": {
-            "from_parameter": "spatial_extent"
-          }
-        },
-        "data": {
-          "from_node": "loadurl1"
-        },
-        "dimension": "geometry",
-        "process": {
-          "process_graph": {
-            "runudf3": {
-              "process_id": "run_udf",
-              "arguments": {
-                "context": {
-                  "spatial_extent": {
-                    "from_parameter": "spatial_extent"
-                  }
-                },
-                "data": {
-                  "from_parameter": "data"
-                },
-                "runtime": "Python",
-                "udf": "\"\"\"\nThis is an openEO UDF (User Defined Function).\nhttps://open-eo.github.io/openeo-python-client/udf.html\n\nIt targets the \"python\" runtime, version 3.11.\nhttps://openeofed.dataspace.copernicus.eu/?discover=0&udf-runtime=Python\n\"\"\"\n\nimport typing\n\nimport geopandas as gpd\nimport shapely\nimport xarray as xr\nfrom pyproj import CRS, Transformer\nfrom shapely.ops import transform\n\nfrom openeo.udf import inspect\n\nLOG_CODE = \"vectorcube_filter_bbox\"\n\n\nclass BBox(typing.TypedDict):\n    west: float\n    south: float\n    east: float\n    north: float\n    crs: typing.NotRequired[str]  # default: EPSG:4326\n\n\nclass Context(typing.TypedDict):\n    # see spatial_extent in https://openeo.org/documentation/1.0/processes.html#load_collection\n    spatial_extent: BBox\n\n\ndef apply_vectorcube(\n    geometries: gpd.GeoDataFrame, cube: xr.DataArray, context: Context\n) -> tuple[gpd.GeoDataFrame, xr.DataArray]:\n    \"\"\"\n    Filter out geometries that are not completely contained within the spatial extent.\n\n    Arguments:\n        geometries: input geometries as a geopandas.GeoDataFrame.\n            This contains the actual shapely geometries and optional properties.\n        cube: a data cube with dimensions (geometries, time, bands) where time and bands are optional.\n            The dimension \"geometries\" may be called \"geometry\".\n            The coordinates for the geometry dimension are integers\n            and match the index of the geometries in the geometries parameter.\n        context: user-provided arguments.\n    \"\"\"\n    n_geoms = len(geometries)\n    inspect(message=f\"Number of gpd rows = {n_geoms}\", code=LOG_CODE, level=\"info\")\n    inspect(\n        data=cube.sizes, message=\"Input cube dimensions\", code=LOG_CODE, level=\"info\"\n    )\n\n    # parse and validate context\n    spatial_extent = context[\"spatial_extent\"]\n    bbox_crs = spatial_extent.get(\"crs\", \"EPSG:4326\")\n    bbox = shapely.geometry.box(\n        minx=spatial_extent[\"west\"],\n        miny=spatial_extent[\"south\"],\n        maxx=spatial_extent[\"east\"],\n        maxy=spatial_extent[\"north\"],\n    )\n\n    # handle CRS conversion to the CRS of the geopandas dataframe, if necessary\n    source_crs = CRS.from_user_input(bbox_crs)\n    target_crs = geometries.crs or CRS.from_epsg(4326)\n\n    if not source_crs.equals(target_crs):\n        transformer = Transformer.from_crs(source_crs, target_crs, always_xy=True)\n        bbox = transform(transformer.transform, bbox)\n\n    keep = geometries.geometry.within(bbox)  # boolean Series\n\n    n_keep = sum(keep)\n    inspect(\n        message=f\"Keeping {n_keep} of {n_geoms} geometries within bbox\",\n        code=LOG_CODE,\n        level=\"info\",\n    )\n\n    if n_keep == 0:\n        inspect(\n            message=\"No geometries found within bbox\",\n            code=LOG_CODE,\n            level=\"error\",\n        )\n\n    # Series of bool\n    keep_labels = geometries.index[keep]\n    # Reindex\n    # This is necessary because openEO makes some assumptions that the table index is exactly positional.\n    geometries = geometries.loc[keep].reset_index(drop=True)\n\n    # now remove any data from `cube` for the geometries that we dropped\n\n    if \"geometry\" in cube.dims:\n        geom_dim = \"geometry\"\n    elif \"geometries\" in cube.dims:\n        geom_dim = \"geometries\"\n    else:\n        raise ValueError(f\"Cube has no geometry dimension; dims={cube.dims}\")\n\n    cube = cube.sel({geom_dim: keep_labels})\n    cube = cube.assign_coords({geom_dim: geometries.index})\n\n    return geometries, cube\n",
-                "version": "3.11"
-              },
-              "result": true
-            }
-          }
-        }
-      }
-    },
     "aggregatespatial1": {
       "process_id": "aggregate_spatial",
       "arguments": {
@@ -225,7 +177,7 @@
           "from_node": "applydimension1"
         },
         "geometries": {
-          "from_node": "applydimension2"
+          "from_parameter": "adm_boundaries"
         },
         "reducer": {
           "process_graph": {
@@ -349,13 +301,15 @@
           "type": "null"
         }
       ],
-      "default": {
-        "west": 30.55,
-        "south": 1.07,
-        "east": 31.23,
-        "north": 1.55
-      },
       "optional": true
+    },
+    {
+      "name": "adm_boundaries",
+      "description": "Uganda ADM-4 boundaries (GeoJSON FeatureCollection) already clipped to spatial_extent.",
+      "schema": {
+        "type": "object",
+        "subtype": "geojson"
+      }
     },
     {
       "name": "spatial_resolution",
@@ -378,10 +332,5 @@
       "default": 0.1,
       "optional": true
     }
-  ],
-  "default_job_options": {
-    "executor-memory": "4G",
-    "executor-memoryOverhead": "4G",
-    "python-memory": "disable"
-  }
+  ]
 }
