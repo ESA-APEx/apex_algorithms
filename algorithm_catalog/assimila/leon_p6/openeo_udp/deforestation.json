@@ -88,21 +88,15 @@
         },
         "process": {
           "process_graph": {
-            "runudf1": {
-              "process_id": "run_udf",
+            "gte1": {
+              "process_id": "gte",
               "arguments": {
-                "context": {
-                  "operator": "gte",
-                  "argument": {
-                    "from_parameter": "temporal_variability_threshold"
-                  }
-                },
-                "data": {
+                "x": {
                   "from_parameter": "x"
                 },
-                "runtime": "Python",
-                "udf": "\"\"\"\nThis is an openEO UDF (User Defined Function).\nhttps://open-eo.github.io/openeo-python-client/udf.html\n\nIt targets the \"python\" runtime, version 3.11.\nhttps://openeofed.dataspace.copernicus.eu/?discover=0&udf-runtime=Python\n\"\"\"\n\nfrom typing import TypedDict\n\nimport numpy as np\nimport xarray as xr\n\nfrom openeo.udf import inspect\n\nLOG_CODE = \"binary_operator\"\n\n\nclass Context(TypedDict):\n    operator: str\n    argument: float | int\n\n\nOPERATORS = {\n    \"gte\": np.greater_equal,\n    \"gt\": np.greater,\n    \"lte\": np.less_equal,\n    \"lt\": np.less,\n}\n\n\ndef apply_datacube(cube: xr.DataArray, context: Context) -> xr.DataArray:\n    \"\"\"\n    Apply a binary (2 argument) operator to a cube.\n\n    Example:\n\n    ```\n    context.operator = \"gte\"\n    context.argument = 30\n    result = (cube >= 30)\n    ```\n\n    Why not just use native openEO processes?\n    Because there seems to be a bug related to Parameters.\n    https://forum.dataspace.copernicus.eu/t/udp-parameter-not-applied/5282/3\n\n    Arguments:\n        cube: xarray DataArray\n        context: user-provided arguments.\n    \"\"\"\n    # parse and validate context\n    operator_name = context[\"operator\"]\n    try:\n        operator = OPERATORS[operator_name]\n    except KeyError:\n        raise ValueError(f\"Invalid operator: {operator_name}\")\n\n    argument = context[\"argument\"]\n    if not isinstance(argument, float | int):\n        raise TypeError(f\"Invalid argument: {argument}\")\n\n    inspect(\n        message=f\"applying {operator_name}(cube, {argument})\",\n        code=LOG_CODE,\n        level=\"debug\",\n    )\n\n    return operator(cube, argument)\n",
-                "version": "3.11"
+                "y": {
+                  "from_parameter": "temporal_variability_threshold"
+                }
               },
               "result": true
             }
@@ -245,21 +239,15 @@
         },
         "process": {
           "process_graph": {
-            "runudf2": {
-              "process_id": "run_udf",
+            "gte2": {
+              "process_id": "gte",
               "arguments": {
-                "context": {
-                  "operator": "gte",
-                  "argument": {
-                    "from_parameter": "flattening_threshold"
-                  }
-                },
-                "data": {
+                "x": {
                   "from_parameter": "x"
                 },
-                "runtime": "Python",
-                "udf": "\"\"\"\nThis is an openEO UDF (User Defined Function).\nhttps://open-eo.github.io/openeo-python-client/udf.html\n\nIt targets the \"python\" runtime, version 3.11.\nhttps://openeofed.dataspace.copernicus.eu/?discover=0&udf-runtime=Python\n\"\"\"\n\nfrom typing import TypedDict\n\nimport numpy as np\nimport xarray as xr\n\nfrom openeo.udf import inspect\n\nLOG_CODE = \"binary_operator\"\n\n\nclass Context(TypedDict):\n    operator: str\n    argument: float | int\n\n\nOPERATORS = {\n    \"gte\": np.greater_equal,\n    \"gt\": np.greater,\n    \"lte\": np.less_equal,\n    \"lt\": np.less,\n}\n\n\ndef apply_datacube(cube: xr.DataArray, context: Context) -> xr.DataArray:\n    \"\"\"\n    Apply a binary (2 argument) operator to a cube.\n\n    Example:\n\n    ```\n    context.operator = \"gte\"\n    context.argument = 30\n    result = (cube >= 30)\n    ```\n\n    Why not just use native openEO processes?\n    Because there seems to be a bug related to Parameters.\n    https://forum.dataspace.copernicus.eu/t/udp-parameter-not-applied/5282/3\n\n    Arguments:\n        cube: xarray DataArray\n        context: user-provided arguments.\n    \"\"\"\n    # parse and validate context\n    operator_name = context[\"operator\"]\n    try:\n        operator = OPERATORS[operator_name]\n    except KeyError:\n        raise ValueError(f\"Invalid operator: {operator_name}\")\n\n    argument = context[\"argument\"]\n    if not isinstance(argument, float | int):\n        raise TypeError(f\"Invalid argument: {argument}\")\n\n    inspect(\n        message=f\"applying {operator_name}(cube, {argument})\",\n        code=LOG_CODE,\n        level=\"debug\",\n    )\n\n    return operator(cube, argument)\n",
-                "version": "3.11"
+                "y": {
+                  "from_parameter": "flattening_threshold"
+                }
               },
               "result": true
             }
@@ -340,21 +328,15 @@
         },
         "process": {
           "process_graph": {
-            "runudf3": {
-              "process_id": "run_udf",
+            "lte1": {
+              "process_id": "lte",
               "arguments": {
-                "context": {
-                  "operator": "lte",
-                  "argument": {
-                    "from_parameter": "logistic_sse_threshold"
-                  }
-                },
-                "data": {
+                "x": {
                   "from_parameter": "x"
                 },
-                "runtime": "Python",
-                "udf": "\"\"\"\nThis is an openEO UDF (User Defined Function).\nhttps://open-eo.github.io/openeo-python-client/udf.html\n\nIt targets the \"python\" runtime, version 3.11.\nhttps://openeofed.dataspace.copernicus.eu/?discover=0&udf-runtime=Python\n\"\"\"\n\nfrom typing import TypedDict\n\nimport numpy as np\nimport xarray as xr\n\nfrom openeo.udf import inspect\n\nLOG_CODE = \"binary_operator\"\n\n\nclass Context(TypedDict):\n    operator: str\n    argument: float | int\n\n\nOPERATORS = {\n    \"gte\": np.greater_equal,\n    \"gt\": np.greater,\n    \"lte\": np.less_equal,\n    \"lt\": np.less,\n}\n\n\ndef apply_datacube(cube: xr.DataArray, context: Context) -> xr.DataArray:\n    \"\"\"\n    Apply a binary (2 argument) operator to a cube.\n\n    Example:\n\n    ```\n    context.operator = \"gte\"\n    context.argument = 30\n    result = (cube >= 30)\n    ```\n\n    Why not just use native openEO processes?\n    Because there seems to be a bug related to Parameters.\n    https://forum.dataspace.copernicus.eu/t/udp-parameter-not-applied/5282/3\n\n    Arguments:\n        cube: xarray DataArray\n        context: user-provided arguments.\n    \"\"\"\n    # parse and validate context\n    operator_name = context[\"operator\"]\n    try:\n        operator = OPERATORS[operator_name]\n    except KeyError:\n        raise ValueError(f\"Invalid operator: {operator_name}\")\n\n    argument = context[\"argument\"]\n    if not isinstance(argument, float | int):\n        raise TypeError(f\"Invalid argument: {argument}\")\n\n    inspect(\n        message=f\"applying {operator_name}(cube, {argument})\",\n        code=LOG_CODE,\n        level=\"debug\",\n    )\n\n    return operator(cube, argument)\n",
-                "version": "3.11"
+                "y": {
+                  "from_parameter": "logistic_sse_threshold"
+                }
               },
               "result": true
             }
@@ -662,7 +644,7 @@
         ],
         "process": {
           "process_graph": {
-            "runudf4": {
+            "runudf1": {
               "process_id": "run_udf",
               "arguments": {
                 "context": {
@@ -749,7 +731,7 @@
         ],
         "process": {
           "process_graph": {
-            "runudf5": {
+            "runudf2": {
               "process_id": "run_udf",
               "arguments": {
                 "data": {
@@ -927,12 +909,6 @@
           "type": "null"
         }
       ],
-      "default": {
-        "west": 30.55,
-        "south": 1.07,
-        "east": 31.23,
-        "north": 1.55
-      },
       "optional": true
     },
     {
@@ -983,10 +959,5 @@
       "default": 10000,
       "optional": true
     }
-  ],
-  "default_job_options": {
-    "executor-memory": "4G",
-    "executor-memoryOverhead": "4G",
-    "python-memory": "disable"
-  }
+  ]
 }
