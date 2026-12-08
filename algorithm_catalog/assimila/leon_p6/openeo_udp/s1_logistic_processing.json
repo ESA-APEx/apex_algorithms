@@ -600,12 +600,6 @@
           "type": "null"
         }
       ],
-      "default": {
-        "west": 30.55,
-        "south": 1.07,
-        "east": 31.23,
-        "north": 1.55
-      },
       "optional": true
     },
     {
