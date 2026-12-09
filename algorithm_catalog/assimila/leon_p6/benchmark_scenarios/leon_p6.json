@@ -13,61 +13,6 @@
             "east": 31.044,
             "north": 1.373,
             "crs": "EPSG:4326"
-          },
-          "adm_boundaries": {
-            "type": "FeatureCollection",
-            "features": [
-              {
-                "type": "Feature",
-                "id": null,
-                "properties": {
-                  "shapeName": "Kabwoya",
-                  "shapeISO": "",
-                  "shapeID": "75964924B45983621585466",
-                  "shapeGroup": "UGA",
-                  "shapeType": "ADM4"
-                },
-                "geometry": {
-                  "type": "Polygon",
-                  "coordinates": [
-                    [
-                      [30.950319693, 1.276604484],
-                      [30.94732699, 1.280576116],
-                      [30.944, 1.2837259182089193],
-                      [30.944, 1.373],
-                      [31.044, 1.373],
-                      [31.044, 1.273],
-                      [30.9517667449888, 1.273],
-                      [30.950319693, 1.276604484]
-                    ]
-                  ]
-                }
-              },
-              {
-                "type": "Feature",
-                "id": null,
-                "properties": {
-                  "shapeName": "Kyangwali",
-                  "shapeISO": "",
-                  "shapeID": "75964924B10658869918371",
-                  "shapeGroup": "UGA",
-                  "shapeType": "ADM4"
-                },
-                "geometry": {
-                  "type": "Polygon",
-                  "coordinates": [
-                    [
-                      [30.94732699, 1.280576116],
-                      [30.950319693, 1.276604484],
-                      [30.9517667449888, 1.273],
-                      [30.944, 1.273],
-                      [30.944, 1.2837259182089193],
-                      [30.94732699, 1.280576116]
-                    ]
-                  ]
-                }
-              }
-            ]
           }
         },
         "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/131d4a4a8ab02596ccdc2b328e245c8d5e53266b/algorithm_catalog/assimila/leon_p6/openeo_udp/leon_p6.json",
@@ -90,8 +35,8 @@
       "python-memory": "disable"
     },
     "reference_data": {
-      "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP316!tests_test_benchmarks.py__test_run_benchmark_leon_p6_!actual/job-results.json",
-      "timeseries.parquet": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP316!tests_test_benchmarks.py__test_run_benchmark_leon_p6_!actual/timeseries.parquet"
+      "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP306!tests_test_benchmarks.py__test_run_benchmark_leon_p6_!actual/job-results.json",
+      "timeseries.parquet": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP306!tests_test_benchmarks.py__test_run_benchmark_leon_p6_!actual/timeseries.parquet"
     },
     "reference_options": {
       "rtol": 0.1

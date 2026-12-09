@@ -170,6 +170,22 @@
         }
       }
     },
+    "runudf2": {
+      "process_id": "run_udf",
+      "arguments": {
+        "context": {
+          "spatial_extent": {
+            "from_parameter": "spatial_extent"
+          }
+        },
+        "data": [
+          "https://github.com/wmgeolab/geoBoundaries/raw/9469f09/releaseData/gbHumanitarian/UGA/ADM4/geoBoundaries-UGA-ADM4.geojson"
+        ],
+        "runtime": "Python",
+        "udf": "\"\"\"\nThis is an openEO UDF (User Defined Function).\nhttps://open-eo.github.io/openeo-python-client/udf.html\n\nIt targets the \"python\" runtime, version 3.11.\nhttps://openeofed.dataspace.copernicus.eu/?discover=0&udf-runtime=Python\n\nUnlike vectorcube_filter_bbox.py, this UDF does not work on a vector cube.\nIt is called with `run_udf` directly on a plain list and returns a vector cube,\nso the backend dry run (which evaluates `run_udf` on non-cube data) sees the already clipped geometries.\n\"\"\"\n\nimport geopandas as gpd\nimport shapely\nfrom pyproj import CRS, Transformer\nfrom shapely.ops import transform\n\nfrom openeo.udf import FeatureCollection, UdfData, inspect\n\nLOG_CODE = \"vector_source_filter_bbox\"\n\n\ndef clip_to_bbox(geometries: gpd.GeoDataFrame, spatial_extent: dict) -> gpd.GeoDataFrame:\n    \"\"\"\n    Clip geometries to the spatial extent and drop those outside of it.\n\n    Clipping (instead of keeping only fully-contained geometries) is needed because\n    administrative units are often larger than the requested extent.\n    The union of the result then matches the spatial extent.\n\n    Arguments:\n        geometries: input geometries; a missing CRS is interpreted as EPSG:4326.\n        spatial_extent: openEO bbox (west, south, east, north and optionally crs, default EPSG:4326).\n\n    Returns:\n        polygonal geometries in the CRS of `geometries`, with a positional index.\n    \"\"\"\n    bbox = shapely.geometry.box(\n        minx=spatial_extent[\"west\"],\n        miny=spatial_extent[\"south\"],\n        maxx=spatial_extent[\"east\"],\n        maxy=spatial_extent[\"north\"],\n    )\n    source_crs = CRS.from_user_input(spatial_extent.get(\"crs\", \"EPSG:4326\"))\n    target_crs = geometries.crs or CRS.from_epsg(4326)\n    if not source_crs.equals(target_crs):\n        transformer = Transformer.from_crs(source_crs, target_crs, always_xy=True)\n        bbox = transform(transformer.transform, bbox)\n\n    geometries = geometries[geometries.geometry.intersects(bbox)]\n    clipped = shapely.intersection(shapely.make_valid(geometries.geometry.values), bbox)\n    # intersection can return lines/points/collections on touching edges; keep only polygonal parts\n    clipped = [_polygonal_part(g) for g in clipped]\n    geometries = geometries.assign(geometry=clipped)\n    geometries = geometries[~geometries.geometry.is_empty]\n\n    # openEO assumes the table index is exactly positional\n    return geometries.reset_index(drop=True)\n\n\ndef _polygonal_part(geometry):\n    if isinstance(geometry, (shapely.Polygon, shapely.MultiPolygon)):\n        return geometry\n    if isinstance(geometry, shapely.GeometryCollection):\n        polygons = [g for g in geometry.geoms if isinstance(g, (shapely.Polygon, shapely.MultiPolygon))]\n        if polygons:\n            return shapely.union_all(polygons)\n    return shapely.Polygon()\n\n\ndef filter_geometries(udf_data: UdfData) -> UdfData:\n    \"\"\"\n    Load geometries from a URL and clip them to the spatial extent.\n\n    Arguments (through `udf_data`):\n        structured data: a list with the URL of a vector file (e.g. GeoJSON) as first element.\n        user context: a dict with key `spatial_extent`, an openEO bbox\n            (west, south, east, north and optionally crs, default EPSG:4326).\n\n    Returns:\n        `udf_data` with a single feature collection.\n    \"\"\"\n    url = udf_data.get_structured_data_list()[0].data[0]\n    spatial_extent = udf_data.user_context[\"spatial_extent\"]\n\n    geometries = gpd.read_file(url)\n    n_geoms = len(geometries)\n\n    geometries = clip_to_bbox(geometries, spatial_extent)\n\n    inspect(\n        message=f\"Keeping {len(geometries)} of {n_geoms} geometries intersecting bbox, clipped to bbox\",\n        code=LOG_CODE,\n        level=\"info\",\n    )\n    if len(geometries) == 0:\n        inspect(message=\"No geometries found intersecting bbox\", code=LOG_CODE, level=\"error\")\n\n    udf_data.set_structured_data_list([])\n    udf_data.set_feature_collection_list([FeatureCollection(id=\"geometries\", data=geometries)])\n    return udf_data\n",
+        "version": "3.11"
+      }
+    },
     "aggregatespatial1": {
       "process_id": "aggregate_spatial",
       "arguments": {
@@ -177,7 +193,7 @@
           "from_node": "applydimension1"
         },
         "geometries": {
-          "from_parameter": "adm_boundaries"
+          "from_node": "runudf2"
         },
         "reducer": {
           "process_graph": {
@@ -302,14 +318,6 @@
         }
       ],
       "optional": true
-    },
-    {
-      "name": "adm_boundaries",
-      "description": "Uganda ADM-4 boundaries (GeoJSON FeatureCollection) already clipped to spatial_extent.",
-      "schema": {
-        "type": "object",
-        "subtype": "geojson"
-      }
     },
     {
       "name": "spatial_resolution",

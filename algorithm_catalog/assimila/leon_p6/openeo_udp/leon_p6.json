@@ -90,9 +90,6 @@
         "decimal_year_of_deforestation_datacube": {
           "from_node": "deforestation1"
         },
-        "adm_boundaries": {
-          "from_parameter": "adm_boundaries"
-        },
         "spatial_extent": {
           "from_parameter": "spatial_extent"
         },
@@ -201,14 +198,6 @@
           "type": "null"
         }
       ]
-    },
-    {
-      "name": "adm_boundaries",
-      "description": "Uganda ADM-4 boundaries (GeoJSON FeatureCollection) already clipped to spatial_extent.",
-      "schema": {
-        "type": "object",
-        "subtype": "geojson"
-      }
     },
     {
       "name": "canopy_cover_threshold",
