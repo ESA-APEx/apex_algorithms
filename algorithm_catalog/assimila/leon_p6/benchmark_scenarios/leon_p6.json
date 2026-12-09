@@ -15,7 +15,7 @@
             "crs": "EPSG:4326"
           }
         },
-        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/131d4a4a8ab02596ccdc2b328e245c8d5e53266b/algorithm_catalog/assimila/leon_p6/openeo_udp/leon_p6.json",
+        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/36c08f943299aab6eb86045b2e62b6f01f17b1a4/algorithm_catalog/assimila/leon_p6/openeo_udp/leon_p6.json",
         "process_id": "leon_p6"
       },
       "save_result": {
