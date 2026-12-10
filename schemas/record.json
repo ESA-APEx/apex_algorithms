@@ -106,6 +106,34 @@
           "type": "string",
           "description": "Unit for expressing the execution cost of the service"
         },
+        "degressive_license_price": {
+          "type": "array",
+          "description": "Optional area-based license price tiers. Area ranges are in km², minimum-inclusive and maximum-exclusive; prices are credits per hectare.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "min_area_km2",
+              "max_area_km2",
+              "credits_per_ha"
+            ],
+            "properties": {
+              "min_area_km2": {
+                "type": "number",
+                "minimum": 0
+              },
+              "max_area_km2": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "credits_per_ha": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "keywords": {
           "type": "array",
           "description": "The topic or topics of the APEx service. This represents a list of EarthData Taxonomy (https://gcmd.earthdata.nasa.gov/KeywordViewer).",

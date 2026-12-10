@@ -116,12 +116,37 @@ The following tables illustrate how the various sections from the record are con
 | Contact | Contact information | `properties.contacts` |
 : APEx Algorithm Service Catalogue - Details Main Content Mapping {#tbl-details-main-mapping}
 
+### Degressive License Pricing
+
+Records may optionally provide area-based license prices in `properties.degressive_license_price`. Each tier specifies its minimum and maximum area in km² and its price in credits per hectare. The minimum must be less than the maximum; it is inclusive and the maximum is exclusive, so adjacent tiers can share a boundary without overlap. Catalogue QA checks the bounds in addition to JSON Schema validation. Omit the field when no degressive license price is available.
+
+```json
+"degressive_license_price": [
+  {
+    "min_area_km2": 0,
+    "max_area_km2": 10,
+    "credits_per_ha": 350
+  },
+  {
+    "min_area_km2": 10,
+    "max_area_km2": 100,
+    "credits_per_ha": 100
+  },
+  {
+    "min_area_km2": 100,
+    "max_area_km2": 1000,
+    "credits_per_ha": 10
+  }
+]
+```
+
 ### Sidebar
 
 | Component | Description | Record Property |
 | :--- | :--- | :--- |
 | About | Short description of the service | `properties.description` |
 | Cost estimation| Estimated execution cost of the service | The actual price is determined by `properties.cost_estimate` and the unit by `properties.cost_units` |
+| Degressive license pricing | Optional area-based license price tiers | `properties.degressive_license_price` |
 | Format | Supported output formats of the service | List of the `name` properties within the `properties.formats` array | 
 | License | License linked to the usage of the service | `properties.license` | 
 | Legal Agreement | Legal agreement linked to the usage of the service | Entry in the `properties.links` section where `rel` is set to `license`|
