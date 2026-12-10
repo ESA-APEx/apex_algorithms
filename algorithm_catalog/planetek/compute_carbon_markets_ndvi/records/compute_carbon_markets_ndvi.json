@@ -74,6 +74,18 @@
       "type": "application/json",
       "title": "Planetek",
       "href": "../../record.json"
+    },
+    {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "OpenEO Web Editor",
+      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=computecarbonmarketsndvi&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/ed89c451ad17f663129e3c7be1facbf862c77560/algorithm_catalog/planetek/compute_carbon_markets_ndvi/openeo_udp/compute_carbon_markets_ndvi.json&server=https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "thumbnail",
+      "type": "image/png",
+      "title": "Thumbnail image",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/ed89c451ad17f663129e3c7be1facbf862c77560/algorithm_catalog/planetek/compute_carbon_markets_ndvi/records/thumbnail.png"
     }
   ]
 }
