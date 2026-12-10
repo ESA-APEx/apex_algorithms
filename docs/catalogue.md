@@ -118,7 +118,7 @@ The following tables illustrate how the various sections from the record are con
 
 ### Degressive License Pricing
 
-Records may optionally provide area-based license prices in `properties.degressive_license_price`. Each tier specifies its minimum and maximum area in km² and its price in credits per hectare. The minimum is inclusive and the maximum is exclusive, so adjacent tiers can share a boundary without overlap. Omit the field when no degressive license price is available.
+Records may optionally provide area-based license prices in `properties.degressive_license_price`. Each tier specifies its minimum and maximum area in km² and its price in credits per hectare. The minimum must be less than the maximum; it is inclusive and the maximum is exclusive, so adjacent tiers can share a boundary without overlap. Catalogue QA checks the bounds in addition to JSON Schema validation. Omit the field when no degressive license price is available.
 
 ```json
 "degressive_license_price": [
