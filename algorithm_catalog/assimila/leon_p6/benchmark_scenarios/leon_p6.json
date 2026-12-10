@@ -8,10 +8,10 @@
       "leon_p6": {
         "arguments": {
           "spatial_extent": {
-            "west": 30.944,
-            "south": 1.273,
-            "east": 31.044,
-            "north": 1.373,
+            "west": 30.75,
+            "south": 0.95,
+            "east": 31.00,
+            "north": 1.10,
             "crs": "EPSG:4326"
           }
         },

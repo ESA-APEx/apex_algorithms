@@ -76,7 +76,10 @@
         "ellipsoid_incidence_angle": false,
         "local_incidence_angle": false,
         "mask": false,
-        "noise_removal": true
+        "noise_removal": true,
+        "options": {
+          "implementation_version": "3"
+        }
       }
     },
     "applyneighborhood1": {

@@ -6,24 +6,40 @@
   ],
   "properties": {
     "created": "2026-10-06T00:00:00Z",
-    "updated": "2026-10-06T00:00:00Z",
+    "updated": "2026-12-10T00:00:00Z",
     "type": "algorithm_provider",
     "title": "Assimila",
-    "description": "Assimila uses satellite data and weather information to address real world problems.",
+    "description": "Assimila combines quantitative Earth Observation and environmental modelling to turn satellite and climate data into information people can use. Its work includes monitoring crops, assessing climate risks and developing indicators for nature finance. Assimila uses openEO to build scalable geospatial workflows. As part of the ESA-funded LEON project, Assimila developed reproducible and verifiable indicators for applications such as forest monitoring, deforestation detection, biodiversity assessment and natural capital accounting.",
     "keywords": [],
     "language": {
-      "code": "en-US",
-      "name": "English (United States)"
+      "code": "en-GB",
+      "name": "English (United Kingdom)"
     },
     "languages": [
       {
-        "code": "en-US",
-        "name": "English (United States)"
+        "code": "en-GB",
+        "name": "English (United Kingdom)"
       }
     ],
-    "contacts": [],
+    "contacts": [
+      {
+        "name": "Assimila",
+        "emails": [
+          {
+            "value": "info@assimila.eu"
+          }
+        ],
+        "links": [
+          {
+            "href": "https://www.assimila.earth",
+            "type": "text/html",
+            "title": "Assimila website",
+            "rel": "website"
+          }
+        ]
+      }
+    ],
     "themes": [],
-    "license": "other",
     "acl": {
       "admin": ["@assimila.eu", "@vito.be"]
     }

@@ -9,7 +9,7 @@
   "bbox": [30.944, 1.273, 31.044, 1.373],
   "properties": {
     "created": "2026-10-06T00:00:00Z",
-    "updated": "2026-10-06T00:00:00Z",
+    "updated": "2026-12-10T00:00:00Z",
     "type": "service",
     "title": "LEON-P6 forest-loss KPIs",
     "description": "Detect deforestation from Sentinel-1 and aggregate forest-change KPIs by Uganda ADM-4 administrative unit. 1. Construct a 2020 natural-forest baseline. 2. Process Sentinel-1 backscatter and fit a logistic curve per pixel. 3. Detect the decimal year of deforestation. 4. Sum forest-stock, annual forest-loss, and forest-loss-to-cropland areas (ha) over ADM-4 geometries. The returned vector cube contains those KPIs per administrative unit.",
@@ -21,13 +21,13 @@
       "Statistics"
     ],
     "language": {
-      "code": "en-US",
-      "name": "English (United States)"
+      "code": "en-GB",
+      "name": "English (United Kingdom)"
     },
     "languages": [
       {
-        "code": "en-US",
-        "name": "English (United States)"
+        "code": "en-GB",
+        "name": "English (United Kingdom)"
       }
     ],
     "contacts": [
@@ -36,7 +36,7 @@
         "organization": "Assimila",
         "links": [
           {
-            "href": "https://www.assimila.eu",
+            "href": "https://www.assimila.earth/",
             "title": "Assimila website",
             "rel": "about",
             "type": "text/html"
@@ -67,7 +67,7 @@
         "name": "Parquet"
       }
     ],
-    "license": "Other",
+    "license": "CC-BY-NC-4.0",
     "version": "1.0.0",
     "publisher": {
       "name": "Assimila"
