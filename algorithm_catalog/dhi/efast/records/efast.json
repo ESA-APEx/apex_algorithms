@@ -158,6 +158,12 @@
       "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=efast&wizard~processUrl=https://raw.githubusercontent.com/bcdev/efast-process-graph/refs/heads/main/process_graph.json&server=https://openeofed.dataspace.copernicus.eu"
     },
     {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "APEx Geospatial Explorer",
+      "href": "https://explorer.apex.esa.int/workflows/dhi/efast"
+    },
+    {
       "rel": "thumbnail",
       "type": "image/png",
       "title": "Thumbnail image",

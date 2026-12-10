@@ -163,6 +163,12 @@
       "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=sentinel1_soil_moisture&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/vito/sentinel1_soil_moisture/openeo_udp/sentinel1_soil_moisture.json&server=https://openeofed.dataspace.copernicus.eu"
     },
     {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "APEx Geospatial Explorer",
+      "href": "https://explorer.apex.esa.int/workflows/vito/sentinel1_soil_moisture"
+    },
+    {
       "rel": "example-output",
       "type": "application/gtiff",
       "title": "Example output",
