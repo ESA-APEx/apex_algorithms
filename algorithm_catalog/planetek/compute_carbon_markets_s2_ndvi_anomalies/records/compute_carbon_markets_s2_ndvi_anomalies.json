@@ -1,0 +1,93 @@
+{
+  "id": "compute_carbon_markets_s2_ndvi_anomalies",
+  "type": "Feature",
+  "conformsTo": [
+    "https://www.opengis.net/spec/ogcapi-records-1/1.0/req/record-core",
+    "https://apex.esa.int/core/openeo-udp"
+  ],
+  "geometry": null,
+  "properties": {
+    "created": "2026-12-10T00:00:00Z",
+    "updated": "2026-12-10T00:00:00Z",
+    "type": "service",
+    "title": "Carbon Markets Sentinel-2 NDVI Anomalies",
+    "description": "Computes vegetation health anomalies from Sentinel-2 NDVI over a user-defined area and observation year. The observed NDVI is compared with a baseline of previous years (2016 to observation_year - 1) as a z-score, then reclassified into vegetation stress alerts (no alert, moderate, high, severe) and smoothed with a 3x3 majority filter. Water, built-up and snow (ESA WorldCover) are masked. Outputs: the anomaly rasters (stress alert, baseline quality, extreme z flag) and the NDVI means of the baseline years.",
+    "cost_estimate": 0,
+    "cost_unit": "platform credits per km\u00b2 per observation",
+    "keywords": [
+      "Vegetation",
+      "Normalized Difference Vegetation Index (NDVI)",
+      "Sentinel-2",
+      "Change Detection Services"
+    ],
+    "contacts": [
+      {
+        "name": "Pietro Sciusco",
+        "position": "Software Engineer",
+        "organization": "Planetek",
+        "roles": [
+          "implementor",
+          "principal investigator"
+        ]
+      }
+    ],
+    "themes": [
+      {
+        "concepts": [
+          {
+            "id": "Vegetation"
+          },
+          {
+            "id": "Normalized Difference Vegetation Index (NDVI)"
+          }
+        ],
+        "scheme": "https://gcmd.earthdata.nasa.gov/kms/concepts/concept_scheme/sciencekeywords"
+      }
+    ],
+    "formats": [
+      {
+        "name": "GeoTiff"
+      }
+    ],
+    "license": "Other"
+  },
+  "linkTemplates": [],
+  "links": [
+    {
+      "rel": "application",
+      "type": "application/vnd.openeo+json;type=process",
+      "title": "openEO Process Definition",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/openeo_udp/compute_carbon_markets_s2_ndvi_anomalies.json"
+    },
+    {
+      "rel": "service",
+      "type": "application/json",
+      "title": "CDSE openEO federation",
+      "href": "https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "platform",
+      "type": "application/json",
+      "title": "CDSE",
+      "href": "../../../../platform_catalog/cdse_openeo_federation.json"
+    },
+    {
+      "rel": "provider",
+      "type": "application/json",
+      "title": "Planetek",
+      "href": "../../record.json"
+    },
+    {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "OpenEO Web Editor",
+      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=computecarbonmarketss2ndvianomalies&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/openeo_udp/compute_carbon_markets_s2_ndvi_anomalies.json&server=https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "thumbnail",
+      "type": "image/png",
+      "title": "Thumbnail image",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/records/thumbnail.png"
+    }
+  ]
+}

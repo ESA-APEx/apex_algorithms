@@ -1,0 +1,1025 @@
+{
+  "process_graph": {
+    "end_year": {
+      "process_id": "add",
+      "arguments": {
+        "x": {
+          "from_parameter": "observation_year"
+        },
+        "y": 1
+      }
+    },
+    "end_date": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          {
+            "from_node": "end_year"
+          },
+          "-01-01"
+        ]
+      }
+    },
+    "load_sentinel2": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "B04",
+          "B08",
+          "SCL"
+        ],
+        "id": "SENTINEL2_L2A",
+        "spatial_extent": {
+          "from_parameter": "aoi"
+        },
+        "temporal_extent": [
+          "2016-01-01",
+          {
+            "from_node": "end_date"
+          }
+        ]
+      },
+      "description": "Sentinel-2 L2A B04, B08, SCL, dataMask from baseline_start to the observation year."
+    },
+    "s2_preprocessing": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "observation_year": {
+            "from_parameter": "observation_year"
+          },
+          "baseline_start": 2016,
+          "include_yearly_means": "baseline",
+          "bands": [
+            "anomaly_alert_smoothed",
+            "baseline_quality",
+            "anomaly_extreme_flag",
+            "mean_*"
+          ],
+          "encode_nodata": true
+        },
+        "data": {
+          "from_node": "load_sentinel2"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Pre-processing > EO-data pre-processing (optical).\n\nMigrated from ``CDSEClient.scene`` (nodata handling, reflectance harmonization) and from the\nvalidity part of ``IntermediateStore._ndvi`` (SCL / range masking) in\n``sentinel_2_ndvi_anomalies.py``.\n\nInput cube:  dims ``(t, bands, y, x)``, bands ``B04``, ``B08``, ``SCL`` (+ optional ``dataMask``).\nOutput cube: dims ``(t, bands, y, x)``, bands ``B04`` and ``B08`` as reflectance, NaN where the\n             pixel is nodata, has an excluded SCL class or a negative reflectance. ``SCL`` and\n             ``dataMask`` are consumed; any other band is passed through unchanged.\n\nContext (all optional):\n    excluded_scl (list[int]): SCL classes to mask. Default ``[0, 1, 3, 8, 9, 10, 11]``.\n    rescale (bool): Convert digital numbers to reflectance. Default True. With False the input is\n        already reflectance (e.g. ``CDSEClient.scene`` in the Prefect flow): 0 is then a valid\n        reflectance, and nodata comes from ``dataMask`` / NaN only.\n    scale (float): Reflectance scale factor. Default ``0.0001``.\n    offset (float): Offset added after scaling. Default ``0.0``: the CDSE openEO collection is\n        already harmonized. The original processor read the raw S3 files and used the STAC\n        ``raster:offset`` (``-0.1``).\n\"\"\"\n\nimport logging\n\nimport numpy as np\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\nDEFAULT_EXCLUDED_SCL = [0, 1, 3, 8, 9, 10, 11]\nCONSUMED = (\"B04\", \"B08\", \"SCL\", \"dataMask\")\n\n\ndef _band(cube: xarray.DataArray, name: str) -> xarray.DataArray:\n    \"\"\"Return one band of the cube, without the bands dimension.\"\"\"\n    return cube.sel({BANDS: name}, drop=True)\n\n\ndef _assemble(cube: xarray.DataArray, new: dict, drop=()) -> xarray.DataArray:\n    \"\"\"Rebuild the cube: replace/drop existing bands, then append the new ones.\"\"\"\n    new = dict(new)\n    parts = []\n    for name in cube[BANDS].values.tolist():\n        if name in drop:\n            continue\n        data = new.pop(name, None)\n        parts.append(\n            cube.sel({BANDS: [name]}) if data is None else data.expand_dims({BANDS: [name]})\n        )\n    parts += [data.expand_dims({BANDS: [name]}) for name, data in new.items()]\n    return xarray.concat(parts, dim=BANDS, coords=\"minimal\", compat=\"override\").transpose(\n        *cube.dims\n    )\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Mask nodata, excluded SCL classes and negative reflectances; rescale to reflectance.\"\"\"\n    context = context or {}\n    excluded = context.get(\"excluded_scl\", DEFAULT_EXCLUDED_SCL)\n\n    red = _band(cube, \"B04\").astype(\"float64\")\n    nir = _band(cube, \"B08\").astype(\"float64\")\n    scl = _band(cube, \"SCL\")\n\n    rescale = context.get(\"rescale\", True)\n    valid = np.isfinite(red) & np.isfinite(nir) & scl.notnull() & ~scl.isin(excluded)\n    if rescale:  # 0 is nodata in the Sentinel-2 digital numbers (CDSEClient.scene)\n        valid &= (red > 0) & (nir > 0)\n    if \"dataMask\" in cube[BANDS].values:\n        valid &= _band(cube, \"dataMask\") == 1\n\n    if rescale:\n        scale, offset = context.get(\"scale\", 0.0001), context.get(\"offset\", 0.0)\n        red, nir = red * scale + offset, nir * scale + offset\n    valid &= (red >= 0) & (nir >= 0)\n\n    inspect(\n        message=\"s2_preprocessing: valid fraction\",\n        data={\"valid_fraction\": float(valid.mean()), \"shape\": list(cube.shape)},\n    )\n    return _assemble(\n        cube,\n        {\n            \"B04\": red.where(valid).astype(\"float32\"),\n            \"B08\": nir.where(valid).astype(\"float32\"),\n        },\n        drop=[b for b in CONSUMED if b not in (\"B04\", \"B08\")],\n    )\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF s2_preprocessing.py: clouds, shadows and invalid pixels set to NaN; digital numbers to reflectance."
+    },
+    "s2_preprocessing_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "s2_preprocessing"
+        },
+        "dimension": "bands",
+        "target": [
+          "B04",
+          "B08"
+        ]
+      }
+    },
+    "index_calculation": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "observation_year": {
+            "from_parameter": "observation_year"
+          },
+          "baseline_start": 2016,
+          "include_yearly_means": "baseline",
+          "bands": [
+            "anomaly_alert_smoothed",
+            "baseline_quality",
+            "anomaly_extreme_flag",
+            "mean_*"
+          ],
+          "encode_nodata": true
+        },
+        "data": {
+          "from_node": "s2_preprocessing_labels"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Processing > Index calculation.\n\nMigrated from ``IntermediateStore._ndvi`` in ``sentinel_2_ndvi_anomalies.py``.\n\nInput cube:  dims ``(t, bands, y, x)``, bands ``B04`` and ``B08`` (reflectance, NaN = invalid,\n             output of ``s2_preprocessing``). Other bands (e.g. ``lc_mask`` after the merge of\n             the pre-processing branches) are passed through unchanged.\nOutput cube: dims ``(t, bands, y, x)``, band ``NDVI`` (float32, NaN where invalid) replacing\n             ``B04`` and ``B08``.\n\nContext (all optional):\n    index (str): Index to compute; only ``\"NDVI\"`` is supported. Default ``\"NDVI\"``.\n    keep_input_bands (bool): Keep ``B04`` and ``B08`` in the output. Default False.\n\"\"\"\n\nimport logging\n\nimport numpy as np\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\n\n\ndef _assemble(cube: xarray.DataArray, new: dict, drop=()) -> xarray.DataArray:\n    \"\"\"Rebuild the cube: replace/drop existing bands, then append the new ones.\"\"\"\n    new = dict(new)\n    parts = []\n    for name in cube[BANDS].values.tolist():\n        if name in drop:\n            continue\n        data = new.pop(name, None)\n        parts.append(\n            cube.sel({BANDS: [name]}) if data is None else data.expand_dims({BANDS: [name]})\n        )\n    parts += [data.expand_dims({BANDS: [name]}) for name, data in new.items()]\n    return xarray.concat(parts, dim=BANDS, coords=\"minimal\", compat=\"override\").transpose(\n        *cube.dims\n    )\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Compute NDVI, NaN on invalid pixels and near-zero denominators.\"\"\"\n    context = context or {}\n    index = context.get(\"index\", \"NDVI\").upper()\n    if index != \"NDVI\":\n        raise ValueError(f\"Unsupported index {index!r}; only NDVI is implemented\")\n\n    red = cube.sel({BANDS: \"B04\"}, drop=True).astype(\"float64\")\n    nir = cube.sel({BANDS: \"B08\"}, drop=True).astype(\"float64\")\n    denominator = nir + red\n    valid = np.isfinite(red) & np.isfinite(nir) & (red >= 0) & (nir >= 0) & (denominator > 1e-8)\n    ndvi = ((nir - red) / denominator.where(valid)).where(valid).astype(\"float32\")\n\n    inspect(\n        message=\"index_calculation: NDVI valid fraction\",\n        data={\"valid_fraction\": float(valid.mean())},\n    )\n    drop = () if context.get(\"keep_input_bands\", False) else (\"B04\", \"B08\")\n    return _assemble(cube, {\"NDVI\": ndvi}, drop=drop)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF index_calculation.py: NDVI from B04 and B08."
+    },
+    "index_calculation_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "index_calculation"
+        },
+        "dimension": "bands",
+        "target": [
+          "NDVI"
+        ]
+      }
+    },
+    "load_worldcover": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "MAP"
+        ],
+        "id": "ESA_WORLDCOVER_10M_2021_V2",
+        "spatial_extent": {
+          "from_parameter": "aoi"
+        },
+        "temporal_extent": null
+      },
+      "description": "ESA WorldCover 2021 land cover map."
+    },
+    "worldcover_single_map": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "load_worldcover"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "max1": {
+              "process_id": "max",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      },
+      "description": "WorldCover as one map (max over its time labels)."
+    },
+    "worldcover_preprocessing": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "observation_year": {
+            "from_parameter": "observation_year"
+          },
+          "baseline_start": 2016,
+          "include_yearly_means": "baseline",
+          "bands": [
+            "anomaly_alert_smoothed",
+            "baseline_quality",
+            "anomaly_extreme_flag",
+            "mean_*"
+          ],
+          "encode_nodata": true
+        },
+        "data": {
+          "from_node": "worldcover_single_map"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Pre-processing > EO-derived data pre-processing (land cover class selection).\n\nMigrated from ``Sentinel2NDVIAnomaliesProcessor._prepare_worldcover`` (class code validation,\nnodata handling) and from the WorldCover exclusion in ``_run_period``. Reprojection to the\nanalysis grid is not done here: in openEO use ``resample_cube_spatial`` (method \"near\") onto the\nSentinel-2 cube before merging.\n\nInput cube:  dims ``([t,] bands, y, x)``, band ``MAP`` (ESA WorldCover classification).\nOutput cube: dims ``(bands, y, x)`` (the static map has no time dimension), bands:\n             ``worldcover`` (class codes, 0 = nodata) and ``lc_mask`` (1 = land cover kept,\n             0 = excluded class or nodata). ``MAP`` is consumed; other bands pass through.\n\nContext (all optional):\n    band (str): Name of the WorldCover band. Default ``\"MAP\"``.\n    excluded_classes (list[int]): Classes to exclude. Default ``[0, 50, 70, 80]``; must contain 0.\n\"\"\"\n\nimport logging\n\nimport numpy as np\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\nTIME = \"t\"\nWORLDCOVER_CODES = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100]\nDEFAULT_EXCLUDED_CLASSES = [0, 50, 70, 80]\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Validate the WorldCover codes and build the land cover selection mask.\"\"\"\n    context = context or {}\n    band = context.get(\"band\", \"MAP\")\n    excluded = context.get(\"excluded_classes\", DEFAULT_EXCLUDED_CLASSES)\n    if 0 not in excluded:\n        raise ValueError(\"excluded_classes must include 0 (WorldCover nodata)\")\n\n    if TIME in cube.dims:\n        # Static layer: first valid value along time, like the \"first source wins\" mosaic\n        cube = cube.bfill(TIME).isel({TIME: 0}, drop=True)\n\n    codes = cube.sel({BANDS: band}, drop=True).fillna(0)\n    if not codes.isin(WORLDCOVER_CODES).all():\n        unknown = np.setdiff1d(np.unique(codes.values), WORLDCOVER_CODES)\n        raise ValueError(f\"WorldCover source contains unexpected class codes: {unknown.tolist()}\")\n    keep = (~codes.isin(excluded)).astype(\"uint8\")\n\n    inspect(\n        message=\"worldcover_preprocessing: kept land cover fraction\",\n        data={\"kept_fraction\": float(keep.mean()), \"excluded_classes\": list(excluded)},\n    )\n    others = [b for b in cube[BANDS].values.tolist() if b != band]\n    parts = [cube.sel({BANDS: others})] if others else []\n    parts += [\n        codes.astype(\"uint8\").expand_dims({BANDS: [\"worldcover\"]}),\n        keep.expand_dims({BANDS: [\"lc_mask\"]}),\n    ]\n    return xarray.concat(parts, dim=BANDS, coords=\"minimal\", compat=\"override\").transpose(\n        *cube.dims\n    )\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF worldcover_preprocessing.py: mask of the excluded land cover classes (lc_mask)."
+    },
+    "worldcover_preprocessing_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "worldcover_preprocessing"
+        },
+        "dimension": "bands",
+        "target": [
+          "worldcover",
+          "lc_mask"
+        ]
+      }
+    },
+    "worldcover_to_s2_grid": {
+      "process_id": "resample_cube_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "worldcover_preprocessing_labels"
+        },
+        "method": "near",
+        "target": {
+          "from_node": "s2_preprocessing_labels"
+        }
+      },
+      "description": "WorldCover resampled to the Sentinel-2 grid (nearest)."
+    },
+    "merge_ndvi_worldcover": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "index_calculation_labels"
+        },
+        "cube2": {
+          "from_node": "worldcover_to_s2_grid"
+        }
+      },
+      "description": "NDVI and land cover bands in one cube."
+    },
+    "temporal_aggregation": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "context": {
+          "observation_year": {
+            "from_parameter": "observation_year"
+          },
+          "baseline_start": 2016,
+          "include_yearly_means": "baseline",
+          "bands": [
+            "anomaly_alert_smoothed",
+            "baseline_quality",
+            "anomaly_extreme_flag",
+            "mean_*"
+          ],
+          "encode_nodata": true
+        },
+        "data": {
+          "from_node": "merge_ndvi_worldcover"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Processing > Analytics - Temporal aggregation.\n\nMigrated from ``IntermediateStore._annual_mean`` (yearly / monthly composites),\n``IntermediateStore.baseline`` + ``_update_moments`` + ``finalize_moments`` (baseline mu and\nsigma) and the observed-period composite of ``_run_period`` in ``sentinel_2_ndvi_anomalies.py``.\n\n- Climatic range (baseline) period: one composite per baseline year, then per-pixel mean and\n  standard deviation of the composites (years with too few observations do not count).\n- Observed period: composite of the observation year.\n\nFor one month set ``calendar_month``: only acquisitions of that calendar month are used,\neach year (same-calendar-month means across years), as in the original per-month run.\n\nMonthly run of several months, as the processor (``time_step=\"monthly\"``): run it with\n``apply_dimension`` over ``t``. The months are resolved like ``AnomalyConfig`` (``months`` null =\nevery completed month of the observation year, with the same checks against today's date) and\nthe output has one ``t`` label per month (its first day), each computed as with\n``calendar_month``. ``save_result`` then writes one file / STAC Item per month.\n\nThe whole time series of a pixel must be in one UDF call: run it with ``reduce_dimension``\nover ``t`` or ``apply_neighborhood`` with the full ``t`` extent.\n\nInput cube:  dims ``(t, bands, y, x)``, band ``NDVI`` (NaN = invalid), covering the baseline\n             years and the observation year. Optional bands ``mean_<YYYY>``: the composite of\n             a baseline year already computed (e.g. the means Item of an earlier run, as the\n             processor reused them from STAC); it replaces the NDVI of that year, whose valid\n             days / months are then unknown (NaN). Only for a single period (annual or one\n             ``calendar_month``). Other bands (e.g. ``lc_mask``) are reduced over time with\n             ``max`` and passed through.\nOutput cube: dims ``(bands, y, x)``, bands:\n             ``baseline_mean``, ``baseline_std`` (effective minimum of valid years, i.e. the\n             fallback minimum when the baseline fallback is enabled), ``baseline_count``,\n             ``baseline_primary_mean``, ``baseline_primary_std`` (only with the fallback, using\n             ``min_baseline_years``), ``observed_mean``, ``observed_valid_days``,\n             ``observed_valid_months`` and, with ``include_yearly_means``, ``mean_<YYYY>``,\n             ``valid_days_<YYYY>``, ``valid_months_<YYYY>`` for every year.\n\nContext:\n    observation_year (int): Required.\n    baseline_years (list[int]): Default ``baseline_start .. observation_year - 1``.\n    baseline_start (int): Default 2016.\n    calendar_month (int | None): Month (1-12) of a monthly run. Default None (annual).\n    time_step (str): ``\"monthly\"`` for the multi-month run (output with ``t``). Default annual.\n    months (list[int] | None): Months of the multi-month run; null = every completed month.\n    today (str): ISO date used instead of today's date (tests).\n    min_valid_observations (int): Valid days per year (annual). Default 12.\n    min_valid_months (int): Months with >= 1 valid day (annual). Default 10.\n    min_valid_observations_monthly (int): Valid days per month (monthly). Default 2.\n    min_baseline_years (int): Default 7.\n    baseline_fallback (dict | None): ``{\"enabled\": bool, \"min_years\": int}``, annual and monthly.\n    annual_baseline_fallback (dict): Legacy annual-only fallback, used when\n        ``baseline_fallback`` is not set. Default ``{\"enabled\": True, \"min_years\": 4}``.\n    std_ddof (int): 0 or 1. Default 0.\n    include_yearly_means (bool | str): ``True`` also returns the composite of every year\n        (``mean_<YYYY>``, ``valid_days_<YYYY>``, ``valid_months_<YYYY>``, observation year\n        included). ``\"baseline\"`` returns only ``mean_<YYYY>`` of the baseline years, after all\n        the other bands. Default False.\n\"\"\"\n\nimport logging\nimport warnings\nfrom datetime import date, datetime\nfrom zoneinfo import ZoneInfo\n\nimport numpy as np\nimport pandas as pd\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\nTIME = \"t\"\nINDEX_BAND = \"NDVI\"\n\n\ndef baseline_fallback(context: dict) -> tuple:\n    \"\"\"Return ``(enabled, min_years)`` of the baseline fallback, as ``AnomalyConfig`` does.\n\n    The shared ``baseline_fallback`` takes precedence; the legacy ``annual_baseline_fallback``\n    applies to annual runs only.\n    \"\"\"\n    monthly = context.get(\"calendar_month\") is not None or context.get(\"time_step\") == \"monthly\"\n    shared = context.get(\"baseline_fallback\")\n    if shared is not None:\n        policy = {\"enabled\": True, \"min_years\": 4, **shared}\n        return bool(policy[\"enabled\"]), int(policy[\"min_years\"])\n    policy = {\"enabled\": True, \"min_years\": 4, **context.get(\"annual_baseline_fallback\", {})}\n    return bool(policy[\"enabled\"]) and not monthly, int(policy[\"min_years\"])\n\n\ndef _daily(ndvi: xarray.DataArray) -> xarray.DataArray:\n    \"\"\"Keep one image per acquisition day: the first valid value of the day.\n\n    The original processor mosaicked the scenes of a day from the least cloudy one; here the\n    order of the cube is used (openEO usually already returns one image per day).\n    \"\"\"\n    days = pd.DatetimeIndex(pd.to_datetime(ndvi[TIME].values)).normalize()\n    ndvi = ndvi.assign_coords({TIME: days})\n    if days.is_unique:\n        return ndvi\n    return ndvi.groupby(TIME).first(skipna=True)\n\n\ndef _composite(stack: np.ndarray, months: np.ndarray, min_obs: int, min_months: int) -> tuple:\n    \"\"\"Average the valid NDVI of a period (``IntermediateStore._annual_mean``).\n\n    Args:\n        stack (np.ndarray): ``(days, y, x)`` NDVI, NaN where invalid.\n        months (np.ndarray): Calendar month of every day.\n        min_obs (int): Minimum valid days.\n        min_months (int): Minimum months with at least one valid day.\n\n    Returns:\n        tuple: ``(mean, count, month_count)``; mean is NaN where the coverage rules fail.\n    \"\"\"\n    shape = stack.shape[1:]\n    valid = np.isfinite(stack)\n    total = np.where(valid, stack, 0).sum(axis=0, dtype=\"float64\")\n    count = valid.sum(axis=0)\n    seen = np.zeros((12,) + shape, dtype=bool)\n    for i, month in enumerate(months):\n        seen[month - 1] |= valid[i]\n    month_count = seen.sum(axis=0)\n    accepted = (count >= min_obs) & (month_count >= min_months)\n    mean = np.full(shape, np.nan, dtype=\"float64\")\n    np.divide(total, count, out=mean, where=accepted)\n    return mean, count, month_count\n\n\ndef _moments(composites: np.ndarray) -> tuple:\n    \"\"\"Return per-pixel ``(mean, m2, count)`` of the valid yearly composites.\"\"\"\n    valid = np.isfinite(composites)\n    count = valid.sum(axis=0)\n    total = np.where(valid, composites, 0).sum(axis=0)\n    mean = np.divide(total, count, out=np.zeros(count.shape), where=count > 0)\n    m2 = np.where(valid, (composites - mean) ** 2, 0).sum(axis=0)\n    return mean, m2, count\n\n\ndef _finalize(mean, m2, count, ddof: int, minimum: int) -> tuple:\n    \"\"\"Baseline mean and std, NaN where fewer than ``minimum`` valid years (finalize_moments).\"\"\"\n    enough = count >= minimum\n    variance = np.full(mean.shape, np.nan)\n    np.divide(m2, count.astype(\"float64\") - ddof, out=variance, where=enough)\n    std = np.sqrt(np.maximum(variance, 0))\n    return np.where(enough, mean, np.nan), std\n\n\ndef _aggregate(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Compute the yearly composites, the baseline statistics and the observed mean.\"\"\"\n    context = context or {}\n    if \"observation_year\" not in context:\n        raise ValueError(\"context['observation_year'] is required\")\n    obs_year = int(context[\"observation_year\"])\n    baseline_years = [\n        int(y)\n        for y in context.get(\"baseline_years\")\n        or range(int(context.get(\"baseline_start\", 2016)), obs_year)\n    ]\n    month = context.get(\"calendar_month\")\n    if month is not None:\n        min_obs, min_months = int(context.get(\"min_valid_observations_monthly\", 2)), 1\n    else:\n        min_obs = int(context.get(\"min_valid_observations\", 12))\n        min_months = int(context.get(\"min_valid_months\", 10))\n    primary = int(context.get(\"min_baseline_years\", 7))\n    fallback_enabled, fallback_min = baseline_fallback(context)\n    minimum = fallback_min if fallback_enabled else primary\n    ddof = int(context.get(\"std_ddof\", 0))\n\n    template = cube.isel({TIME: 0, BANDS: 0}, drop=True)\n    out_dims = [d for d in cube.dims if d != TIME]\n\n    names = cube[BANDS].values.tolist()\n    given = {  # composites already computed: mean_<YYYY> of baseline years\n        int(b[5:]): b for b in names if b.startswith(\"mean_\") and b[5:].isdigit()\n    }\n    given = {year: band for year, band in given.items() if year in baseline_years}\n    if given and context.get(\"time_step\") == \"monthly\" and month is None:\n        raise ValueError(\"mean_<YYYY> input bands need a single period (annual or calendar_month)\")\n\n    ndvi = _daily(cube.sel({BANDS: INDEX_BAND}, drop=True).transpose(TIME, ...))\n    times = pd.DatetimeIndex(ndvi[TIME].values)\n    if month is not None:\n        keep = np.flatnonzero(times.month == month)\n        ndvi, times = ndvi.isel({TIME: keep}), times[keep]\n    values = ndvi.values\n\n    composites = {}\n    for year in baseline_years + [obs_year]:\n        if year in given:\n            static = cube.sel({BANDS: given[year]}, drop=True).transpose(TIME, ...).values\n            with np.errstate(all=\"ignore\"), warnings.catch_warnings():\n                warnings.simplefilter(\"ignore\", RuntimeWarning)  # all-NaN pixels\n                mean = np.nanmax(static, axis=0).astype(\"float64\")\n            unknown = np.full(mean.shape, np.nan)\n            composites[year] = (mean, unknown, unknown)\n            continue\n        selected = np.flatnonzero(times.year == year)\n        composites[year] = _composite(\n            values[selected], times.month[selected].to_numpy(), min_obs, min_months\n        )\n        if not np.isfinite(composites[year][0]).any():\n            inspect(\n                message=f\"temporal_aggregation: no accepted pixels for {year}\"\n                + (f\"-{month:02d}\" if month else \"\")\n                + f\" ({len(selected)} acquisition days)\",\n                level=\"warning\",\n            )\n\n    mean, m2, count = _moments(np.stack([composites[y][0] for y in baseline_years]))\n    baseline_mean, baseline_std = _finalize(mean, m2, count, ddof, minimum)\n    observed_mean, observed_days, observed_months = composites[obs_year]\n\n    bands = {\n        \"baseline_mean\": baseline_mean,\n        \"baseline_std\": baseline_std,\n        \"baseline_count\": count,\n    }\n    if fallback_enabled:\n        bands[\"baseline_primary_mean\"], bands[\"baseline_primary_std\"] = _finalize(\n            mean, m2, count, ddof, primary\n        )\n    bands.update(\n        observed_mean=observed_mean,\n        observed_valid_days=observed_days,\n        observed_valid_months=observed_months,\n    )\n    yearly = context.get(\"include_yearly_means\", False)\n    if yearly == \"baseline\":\n        for year in baseline_years:\n            bands[f\"mean_{year}\"] = composites[year][0]\n    elif yearly:\n        for year, (year_mean, days, months) in composites.items():\n            bands[f\"mean_{year}\"] = year_mean\n            bands[f\"valid_days_{year}\"] = days\n            bands[f\"valid_months_{year}\"] = months\n\n    inspect(\n        message=\"temporal_aggregation: done\",\n        data={\n            \"baseline_years\": baseline_years,\n            \"observation_year\": obs_year,\n            \"calendar_month\": month,\n            \"baseline_min_years\": minimum,\n            \"baseline_valid_pixels\": int(np.isfinite(baseline_mean).sum()),\n            \"observed_valid_pixels\": int(np.isfinite(observed_mean).sum()),\n        },\n    )\n\n    parts = [\n        template.copy(data=np.asarray(data).astype(\"float64\")).expand_dims({BANDS: [name]})\n        for name, data in bands.items()\n    ]\n    passthrough = [b for b in names if b != INDEX_BAND and b not in given.values()]\n    if passthrough:\n        parts.insert(0, cube.sel({BANDS: passthrough}).max(TIME, skipna=True))\n    return xarray.concat(parts, dim=BANDS, coords=\"minimal\", compat=\"override\").transpose(*out_dims)\n\n\ndef resolve_months(context: dict) -> list:\n    \"\"\"Months of a monthly run, with the checks of ``AnomalyConfig._check_calendar``.\n\n    Raises ``ValueError`` (the job fails with the processor's message) for a future observation\n    year, a baseline that does not start before it, months not yet completed or too few\n    baseline years for the configured minimum.\n    \"\"\"\n    today = context.get(\"today\")\n    today = date.fromisoformat(today) if today else datetime.now(tz=ZoneInfo(\"Europe/Rome\")).date()\n    year = int(context[\"observation_year\"])\n    start = int(context.get(\"baseline_start\", 2016))\n    if year > today.year:\n        raise ValueError(f\"observation_year {year} is in the future\")\n    if start >= year:\n        raise ValueError(\"baseline_start must be before observation_year\")\n    last_completed = 12 if year < today.year else today.month - 1\n    months = context.get(\"months\")\n    if not months:  # null or empty: every completed month\n        if last_completed == 0:\n            raise ValueError(f\"{year} has no completed months yet\")\n        months = list(range(1, last_completed + 1))\n    months = sorted(int(m) for m in months)\n    if len(set(months)) != len(months) or not all(1 <= m <= 12 for m in months):\n        raise ValueError(\"months must be unique values between 1 and 12\")\n    pending = [m for m in months if m > last_completed]\n    if pending:\n        raise ValueError(f\"months not yet completed in {year}: {pending}\")\n    enabled, fallback_min = baseline_fallback({**context, \"time_step\": \"monthly\"})\n    available = year - start\n    if enabled:\n        required, name = fallback_min, \"baseline_fallback.min_years\"\n    else:\n        required, name = int(context.get(\"min_baseline_years\", 7)), \"min_baseline_years\"\n    if required > available:\n        raise ValueError(\n            f\"{name}={required} exceeds the {available} reference years \"\n            f\"available ({start}-{year - 1})\"\n        )\n    return months\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Annual / one-month run: reduce ``t``. Multi-month run: one ``t`` label per month.\"\"\"\n    context = context or {}\n    if context.get(\"time_step\") != \"monthly\" or context.get(\"calendar_month\") is not None:\n        return _aggregate(cube, context)\n    year = int(context[\"observation_year\"])\n    months = resolve_months(context)\n    inspect(message=\"temporal_aggregation: months\", data=months)\n    parts = [\n        _aggregate(cube, {**context, \"calendar_month\": month}).expand_dims(\n            {TIME: [pd.Timestamp(year, month, 1)]}\n        )\n        for month in months\n    ]\n    return xarray.concat(parts, dim=TIME, coords=\"minimal\", compat=\"override\").transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        }
+      },
+      "description": "UDF temporal_aggregation.py: yearly (or monthly) NDVI composites, baseline mean, std and year count, observed mean."
+    },
+    "baseline_year_count": {
+      "process_id": "subtract",
+      "arguments": {
+        "x": {
+          "from_parameter": "observation_year"
+        },
+        "y": 2016
+      }
+    },
+    "baseline_year_indices": {
+      "process_id": "array_create",
+      "arguments": {
+        "data": [
+          0
+        ],
+        "repeat": {
+          "from_node": "baseline_year_count"
+        }
+      }
+    },
+    "mean_band_names": {
+      "process_id": "array_apply",
+      "arguments": {
+        "context": 2016,
+        "data": {
+          "from_node": "baseline_year_indices"
+        },
+        "process": {
+          "process_graph": {
+            "add2": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_parameter": "index"
+                },
+                "y": {
+                  "from_parameter": "context"
+                }
+              }
+            },
+            "textconcat2": {
+              "process_id": "text_concat",
+              "arguments": {
+                "data": [
+                  "mean_",
+                  {
+                    "from_node": "add2"
+                  }
+                ]
+              },
+              "result": true
+            }
+          }
+        }
+      },
+      "description": "Names mean_<baseline_start> .. mean_<observation_year - 1>."
+    },
+    "temporal_aggregation_label_list": {
+      "process_id": "array_concat",
+      "arguments": {
+        "array1": [
+          "worldcover",
+          "lc_mask",
+          "baseline_mean",
+          "baseline_std",
+          "baseline_count",
+          "baseline_primary_mean",
+          "baseline_primary_std",
+          "observed_mean",
+          "observed_valid_days",
+          "observed_valid_months"
+        ],
+        "array2": {
+          "from_node": "mean_band_names"
+        }
+      }
+    },
+    "temporal_aggregation_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "temporal_aggregation"
+        },
+        "dimension": "bands",
+        "target": {
+          "from_node": "temporal_aggregation_label_list"
+        }
+      }
+    },
+    "aoi_mask": {
+      "process_id": "filter_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "temporal_aggregation_labels"
+        },
+        "geometries": {
+          "from_parameter": "aoi"
+        }
+      },
+      "description": "AOI mask and crop: nodata where the pixel centre is outside the AOI."
+    },
+    "anomaly_calculation": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "observation_year": {
+            "from_parameter": "observation_year"
+          },
+          "baseline_start": 2016,
+          "include_yearly_means": "baseline",
+          "bands": [
+            "anomaly_alert_smoothed",
+            "baseline_quality",
+            "anomaly_extreme_flag",
+            "mean_*"
+          ],
+          "encode_nodata": true
+        },
+        "data": {
+          "from_node": "aoi_mask"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Processing > Anomaly calculation (z-score method).\n\nMigrated from ``Sentinel2NDVIAnomaliesProcessor._score_anomaly`` in\n``sentinel_2_ndvi_anomalies.py``.\n\n    z = (observed_mean - baseline_mean) / baseline_std\n\nPixels with a missing value, or a standard deviation <= ``std_epsilon`` or < ``min_std``, get\nNaN.\n\nInput cube:  dims ``(bands, y, x)``, bands ``observed_mean``, ``baseline_mean``,\n             ``baseline_std`` (output of ``temporal_aggregation``).\nOutput cube: the input cube plus band ``z_score`` (NaN = nodata).\n\nContext (all optional):\n    std_epsilon (float): Numerical guard, std <= eps -> nodata. Default ``1e-6``.\n    min_std (float): std strictly below -> nodata. Default ``0.01``.\n\"\"\"\n\nimport logging\n\nimport numpy as np\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\nTIME = \"t\"  # present in monthly runs: one label per month\n\n\ndef z_score(observed, mean, std, std_epsilon: float, min_std: float) -> np.ndarray:\n    \"\"\"Return the z-score, NaN on missing values and too small standard deviations.\"\"\"\n    z = np.full(observed.shape, np.nan, dtype=\"float64\")\n    with np.errstate(invalid=\"ignore\"):\n        np.divide(\n            observed - mean,\n            std,\n            out=z,\n            where=np.isfinite(mean)\n            & np.isfinite(observed)\n            & np.isfinite(std)\n            & (std > std_epsilon)\n            & (std >= min_std),\n        )\n    z[~np.isfinite(z)] = np.nan\n    return z\n\n\ndef _apply_period(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Add the ``z_score`` band.\"\"\"\n    context = context or {}\n\n    def band(name):\n        return cube.sel({BANDS: name}, drop=True)\n\n    template = band(\"observed_mean\")\n    z = z_score(\n        template.values.astype(\"float64\"),\n        band(\"baseline_mean\").values.astype(\"float64\"),\n        band(\"baseline_std\").values.astype(\"float64\"),\n        float(context.get(\"std_epsilon\", 1e-6)),\n        float(context.get(\"min_std\", 0.01)),\n    )\n    inspect(\n        message=\"anomaly_calculation: z-score\",\n        data={\n            \"valid_pixels\": int(np.isfinite(z).sum()),\n            \"min\": float(np.nanmin(z)) if np.isfinite(z).any() else None,\n            \"max\": float(np.nanmax(z)) if np.isfinite(z).any() else None,\n        },\n    )\n    new = template.copy(data=z.astype(\"float32\")).expand_dims({BANDS: [\"z_score\"]})\n    others = cube.sel({BANDS: [b for b in cube[BANDS].values.tolist() if b != \"z_score\"]})\n    return xarray.concat([others, new], dim=BANDS, coords=\"minimal\", compat=\"override\").transpose(\n        *cube.dims\n    )\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Apply the step to the cube, one month at a time in monthly runs.\n\n    Monthly runs (``time_step=\"monthly\"``) carry one ``t`` label per month: each month is\n    processed on its own, as the processor's per-month runs.\n    \"\"\"\n    if TIME not in cube.dims:\n        return _apply_period(cube, context)\n    periods = [_apply_period(cube.isel({TIME: i}), context) for i in range(cube.sizes[TIME])]\n    out = xarray.concat(periods, dim=TIME, coords=\"minimal\", compat=\"override\")\n    return out.transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF anomaly_calculation.py: z-score of the observed NDVI against the baseline."
+    },
+    "anomaly_calculation_label_list_head": {
+      "process_id": "array_concat",
+      "arguments": {
+        "array1": [
+          "worldcover",
+          "lc_mask",
+          "baseline_mean",
+          "baseline_std",
+          "baseline_count",
+          "baseline_primary_mean",
+          "baseline_primary_std",
+          "observed_mean",
+          "observed_valid_days",
+          "observed_valid_months"
+        ],
+        "array2": {
+          "from_node": "mean_band_names"
+        }
+      }
+    },
+    "anomaly_calculation_label_list": {
+      "process_id": "array_concat",
+      "arguments": {
+        "array1": {
+          "from_node": "anomaly_calculation_label_list_head"
+        },
+        "array2": [
+          "z_score"
+        ]
+      }
+    },
+    "anomaly_calculation_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "anomaly_calculation"
+        },
+        "dimension": "bands",
+        "target": {
+          "from_node": "anomaly_calculation_label_list"
+        }
+      }
+    },
+    "reclassify": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "observation_year": {
+            "from_parameter": "observation_year"
+          },
+          "baseline_start": 2016,
+          "include_yearly_means": "baseline",
+          "bands": [
+            "anomaly_alert_smoothed",
+            "baseline_quality",
+            "anomaly_extreme_flag",
+            "mean_*"
+          ],
+          "encode_nodata": true
+        },
+        "data": {
+          "from_node": "anomaly_calculation_labels"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Processing > Reclassify (\"anomaly\" -> \"stress alert\").\n\nMigrated from ``Sentinel2NDVIAnomaliesProcessor._classify_anomaly`` (5-class anomaly) and\n``_vegetation_alert`` (4-class vegetation stress alert) in ``sentinel_2_ndvi_anomalies.py``.\n\nInput cube:  dims ``(bands, y, x)`` with band ``z_score`` (NaN = nodata).\nOutput cube: the input cube plus bands\n             ``anomaly_class``: 1..len(class_breaks)+1, 0 = nodata;\n             ``anomaly_alert``: 0 no alert, 1 moderate, 2 high, 3 severe stress, 255 = nodata.\n\nContext (all optional):\n    class_breaks (list[float]): Strictly ascending breaks. Default ``[-2, -1, 1, 2]``.\n    class_boundary_inclusion (list[\"lower\"|\"upper\"]): Class of a z equal to each break.\n        Default ``[\"lower\", \"upper\", \"lower\", \"lower\"]``.\n    alert_thresholds (list[float]): ``[severe, high, moderate]``, strictly ascending and\n        negative. Default ``[-2.0, -1.5, -1.0]``.\n\"\"\"\n\nimport logging\n\nimport numpy as np\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\nTIME = \"t\"  # present in monthly runs: one label per month\nDEFAULT_CLASS_BREAKS = [-2, -1, 1, 2]\nDEFAULT_CLASS_BOUNDARY_INCLUSION = [\"lower\", \"upper\", \"lower\", \"lower\"]\nDEFAULT_ALERT_THRESHOLDS = [-2.0, -1.5, -1.0]\n\n\ndef classify_anomaly(z: np.ndarray, breaks: list, inclusion: list) -> np.ndarray:\n    \"\"\"Classify finite z-scores; nonfinite get class 0 (nodata).\"\"\"\n    valid = np.isfinite(z)\n    classes = np.where(valid, 1, 0).astype(\"uint8\")\n    for threshold, side in zip(breaks, inclusion, strict=True):\n        with np.errstate(invalid=\"ignore\"):\n            above = z >= threshold if side == \"upper\" else z > threshold\n        classes += (valid & above).astype(\"uint8\")\n    return classes\n\n\ndef vegetation_alert(z: np.ndarray, thresholds: list) -> np.ndarray:\n    \"\"\"Classify z-scores into the four stress alert classes; 255 = nodata.\"\"\"\n    severe, high, moderate = thresholds\n    valid = np.isfinite(z)\n    alert = np.full(z.shape, 255, dtype=\"uint8\")\n    with np.errstate(invalid=\"ignore\"):\n        alert[valid] = 0\n        alert[valid & (z > high) & (z < moderate)] = 1\n        alert[valid & (z > severe) & (z <= high)] = 2\n        alert[valid & (z <= severe)] = 3\n    return alert\n\n\ndef _apply_period(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Add the ``anomaly_class`` and ``anomaly_alert`` bands.\"\"\"\n    context = context or {}\n    breaks = list(context.get(\"class_breaks\", DEFAULT_CLASS_BREAKS))\n    inclusion = list(context.get(\"class_boundary_inclusion\", DEFAULT_CLASS_BOUNDARY_INCLUSION))\n    thresholds = list(context.get(\"alert_thresholds\", DEFAULT_ALERT_THRESHOLDS))\n    if any(a >= b for a, b in zip(breaks, breaks[1:], strict=False)):\n        raise ValueError(\"class_breaks must be strictly ascending\")\n    if len(inclusion) != len(breaks):\n        raise ValueError(\"class_boundary_inclusion needs one entry per class break\")\n    if len(thresholds) != 3 or not thresholds[0] < thresholds[1] < thresholds[2] < 0:\n        raise ValueError(\"alert_thresholds must be strictly ascending and negative\")\n\n    template = cube.sel({BANDS: \"z_score\"}, drop=True)\n    z = template.values.astype(\"float64\")\n    classes = classify_anomaly(z, breaks, inclusion)\n    alert = vegetation_alert(z, thresholds)\n\n    inspect(\n        message=\"reclassify: alert class counts\",\n        data={str(v): int((alert == v).sum()) for v in (0, 1, 2, 3, 255)},\n    )\n    new = {\"anomaly_class\": classes, \"anomaly_alert\": alert}\n    others = cube.sel({BANDS: [b for b in cube[BANDS].values.tolist() if b not in new]})\n    parts = [others] + [\n        template.copy(data=data).expand_dims({BANDS: [name]}) for name, data in new.items()\n    ]\n    return xarray.concat(parts, dim=BANDS, coords=\"minimal\", compat=\"override\").transpose(\n        *cube.dims\n    )\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Apply the step to the cube, one month at a time in monthly runs.\n\n    Monthly runs (``time_step=\"monthly\"``) carry one ``t`` label per month: each month is\n    processed on its own, as the processor's per-month runs.\n    \"\"\"\n    if TIME not in cube.dims:\n        return _apply_period(cube, context)\n    periods = [_apply_period(cube.isel({TIME: i}), context) for i in range(cube.sizes[TIME])]\n    out = xarray.concat(periods, dim=TIME, coords=\"minimal\", compat=\"override\")\n    return out.transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF reclassify.py: anomaly classes and stress alert classes."
+    },
+    "reclassify_label_list_head": {
+      "process_id": "array_concat",
+      "arguments": {
+        "array1": [
+          "worldcover",
+          "lc_mask",
+          "baseline_mean",
+          "baseline_std",
+          "baseline_count",
+          "baseline_primary_mean",
+          "baseline_primary_std",
+          "observed_mean",
+          "observed_valid_days",
+          "observed_valid_months"
+        ],
+        "array2": {
+          "from_node": "mean_band_names"
+        }
+      }
+    },
+    "reclassify_label_list": {
+      "process_id": "array_concat",
+      "arguments": {
+        "array1": {
+          "from_node": "reclassify_label_list_head"
+        },
+        "array2": [
+          "z_score",
+          "anomaly_class",
+          "anomaly_alert"
+        ]
+      }
+    },
+    "reclassify_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reclassify"
+        },
+        "dimension": "bands",
+        "target": {
+          "from_node": "reclassify_label_list"
+        }
+      }
+    },
+    "postprocessing": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "observation_year": {
+            "from_parameter": "observation_year"
+          },
+          "baseline_start": 2016,
+          "include_yearly_means": "baseline",
+          "bands": [
+            "anomaly_alert_smoothed",
+            "baseline_quality",
+            "anomaly_extreme_flag",
+            "mean_*"
+          ],
+          "encode_nodata": true
+        },
+        "data": {
+          "from_node": "reclassify_labels"
+        },
+        "overlap": [
+          {
+            "dimension": "x",
+            "value": 1,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 1,
+            "unit": "px"
+          }
+        ],
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Post-processing and refinement.\n\nMigrated from ``sentinel_2_ndvi_anomalies.py``:\n- Baseline fallback & quality flag generation: ``_baseline_quality`` / ``baseline_minimum``.\n- Extreme value flag generation: ``_extreme_anomaly_flag``.\n- LULC masking: the WorldCover exclusion of ``_run_period``.\n- Spatial / raster smoothing: ``_smooth_alert_raster`` + ``_majority_alert_3x3``.\n\nNot UDF work (done by openEO processes): AOI masking (``mask_polygon``), raster mosaic and\nCOG conversion (``save_result`` with ``format=\"GTiff\"``).\n\nThe majority filter needs the neighbours of every pixel: run this UDF with\n``apply_neighborhood`` and an overlap of at least 1 pixel on ``x`` and ``y``.\n\nInput cube:  dims ``(bands, y, x)`` with bands ``z_score``, ``anomaly_class``,\n             ``anomaly_alert``, ``baseline_count`` and optionally ``lc_mask``.\nOutput cube: the input cube with ``z_score`` / ``anomaly_class`` / ``anomaly_alert`` masked by\n             land cover, plus ``anomaly_extreme_flag`` (0 within thresholds, 1 extreme negative,\n             2 extreme positive, 255 nodata), ``anomaly_alert_smoothed`` (if smoothing is\n             enabled) and ``baseline_quality`` (if the baseline fallback is enabled: 0\n             insufficient years, 1 primary baseline, 2.. fallback with fewer years, 255 nodata).\n\nContext (all optional):\n    calendar_month (int | None): Set for monthly runs (decides the legacy fallback).\n    min_baseline_years (int): Default 7.\n    baseline_fallback (dict | None) / annual_baseline_fallback (dict): As in\n        ``temporal_aggregation``.\n    extreme_anomaly_thresholds (list[float]): ``[low, high]``. Default ``[-5.0, 5.0]``.\n    alert_smoothing (dict): ``{\"enabled\": bool}``. Default enabled.\n    worldcover_masking (bool): Apply ``lc_mask`` when present. Default True.\n\"\"\"\n\nimport logging\n\nimport numpy as np\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\nTIME = \"t\"  # present in monthly runs: one label per month\n\n\ndef baseline_fallback(context: dict) -> tuple:\n    \"\"\"Return ``(enabled, min_years)`` of the baseline fallback, as ``AnomalyConfig`` does.\"\"\"\n    monthly = context.get(\"calendar_month\") is not None or context.get(\"time_step\") == \"monthly\"\n    shared = context.get(\"baseline_fallback\")\n    if shared is not None:\n        policy = {\"enabled\": True, \"min_years\": 4, **shared}\n        return bool(policy[\"enabled\"]), int(policy[\"min_years\"])\n    policy = {\"enabled\": True, \"min_years\": 4, **context.get(\"annual_baseline_fallback\", {})}\n    return bool(policy[\"enabled\"]) and not monthly, int(policy[\"min_years\"])\n\n\ndef baseline_quality(count: np.ndarray, primary: int, minimum: int) -> np.ndarray:\n    \"\"\"Classify the baseline coverage quality; NaN count -> 255 (nodata).\"\"\"\n    missing = ~np.isfinite(count)\n    count = np.where(missing, 0, count).astype(\"int64\")\n    quality = np.zeros(count.shape, dtype=\"uint8\")\n    quality[count >= primary] = 1\n    fallback = (count >= minimum) & (count < primary)\n    quality[fallback] = (1 + primary - count[fallback]).astype(\"uint8\")\n    quality[missing] = 255\n    return quality\n\n\ndef extreme_anomaly_flag(z: np.ndarray, lower: float, upper: float) -> np.ndarray:\n    \"\"\"Flag unusual z-score magnitudes; 255 = nodata.\"\"\"\n    flag = np.full(z.shape, 255, dtype=\"uint8\")\n    valid = np.isfinite(z)\n    with np.errstate(invalid=\"ignore\"):\n        flag[valid] = 0\n        flag[valid & (z < lower)] = 1\n        flag[valid & (z > upper)] = 2\n    return flag\n\n\ndef majority_alert_3x3(alert: np.ndarray) -> np.ndarray:\n    \"\"\"One synchronous pass of a 3x3 connected-majority filter on alert classes.\n\n    At least five edge-connected neighbours (a contiguous run of five on the ring of eight)\n    must agree. Nodata (255) does not vote and nodata centres stay unchanged.\n    \"\"\"\n    if alert.ndim != 2 or not np.isin(alert, [0, 1, 2, 3, 255]).all():\n        raise ValueError(\"Alert smoothing requires a 2D raster with classes 0-3 and nodata 255\")\n    height, width = alert.shape\n    padded = np.pad(alert, 1, mode=\"constant\", constant_values=255)\n    offsets = [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0), (1, 0)]\n    neighbours = [padded[r : r + height, c : c + width] for r, c in offsets]\n    result = alert.copy()\n    valid = alert != 255\n    for value in range(4):\n        matches = [neighbour == value for neighbour in neighbours]\n        majority = np.zeros(alert.shape, dtype=bool)\n        for start in range(8):\n            connected = matches[start].copy()\n            for step in range(1, 5):\n                connected &= matches[(start + step) % 8]\n            majority |= connected\n        result[valid & majority] = value\n    return result\n\n\ndef _apply_period(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Apply LULC masking, quality / extreme flags and alert smoothing.\"\"\"\n    context = context or {}\n    names = cube[BANDS].values.tolist()\n    template = cube.sel({BANDS: \"z_score\"}, drop=True)\n    if template.ndim != 2:\n        raise ValueError(f\"postprocessing expects (bands, y, x), got {cube.dims}\")\n\n    def band(name):\n        return cube.sel({BANDS: name}, drop=True).values.astype(\"float64\")\n\n    z = band(\"z_score\")\n    classes = np.nan_to_num(band(\"anomaly_class\"), nan=0).astype(\"uint8\")\n    alert = np.nan_to_num(band(\"anomaly_alert\"), nan=255).astype(\"uint8\")\n    new = {}\n\n    # -- LULC masking\n    if context.get(\"worldcover_masking\", True) and \"lc_mask\" in names:\n        excluded = band(\"lc_mask\") != 1  # NaN (no land cover) is excluded too\n        z[excluded] = np.nan\n        classes[excluded] = 0\n        alert[excluded] = 255\n        inspect(\n            message=\"postprocessing: LULC masking\", data={\"excluded_pixels\": int(excluded.sum())}\n        )\n    new.update(z_score=z.astype(\"float32\"), anomaly_class=classes, anomaly_alert=alert)\n\n    # -- Baseline fallback & quality flag\n    fallback_enabled, fallback_min = baseline_fallback(context)\n    if fallback_enabled:\n        primary = int(context.get(\"min_baseline_years\", 7))\n        new[\"baseline_quality\"] = baseline_quality(band(\"baseline_count\"), primary, fallback_min)\n\n    # -- Extreme value flag\n    lower, upper = context.get(\"extreme_anomaly_thresholds\", (-5.0, 5.0))\n    if lower >= upper:\n        raise ValueError(\"extreme_anomaly_thresholds must be [low, high] with low < high\")\n    new[\"anomaly_extreme_flag\"] = extreme_anomaly_flag(z, lower, upper)\n\n    # -- Spatial smoothing of the alert raster\n    if context.get(\"alert_smoothing\", {}).get(\"enabled\", True):\n        smoothed = majority_alert_3x3(alert)\n        if not np.array_equal(smoothed == 255, alert == 255):\n            raise ValueError(\"Smoothing changed the alert nodata mask\")\n        valid = alert != 255\n        inspect(\n            message=\"postprocessing: alert smoothing\",\n            data={\n                \"changed_pixels\": int(((smoothed != alert) & valid).sum()),\n                \"valid_pixels\": int(valid.sum()),\n            },\n        )\n        new[\"anomaly_alert_smoothed\"] = smoothed\n\n    parts = [cube.sel({BANDS: [b for b in names if b not in new]})]\n    parts += [template.copy(data=data).expand_dims({BANDS: [name]}) for name, data in new.items()]\n    return xarray.concat(parts, dim=BANDS, coords=\"minimal\", compat=\"override\").transpose(\n        *cube.dims\n    )\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Apply the step to the cube, one month at a time in monthly runs.\n\n    Monthly runs (``time_step=\"monthly\"``) carry one ``t`` label per month: each month is\n    processed on its own, as the processor's per-month runs.\n    \"\"\"\n    context = context or {}\n    if BANDS not in cube.coords:\n        # CDSE sends the overlapping chunks of a cube with t (monthly) without band labels:\n        # the graph passes them as input_bands (the reclassify output, same order).\n        names = context.get(\"input_bands\")\n        if not names or len(names) != cube.sizes[BANDS]:\n            raise ValueError(\n                f\"postprocessing: the input has no band labels and context['input_bands'] \"\n                f\"({len(names or [])} labels) does not match its {cube.sizes[BANDS]} bands\"\n            )\n        cube = cube.assign_coords({BANDS: list(names)})\n    if TIME not in cube.dims:\n        return _apply_period(cube, context)\n    periods = [_apply_period(cube.isel({TIME: i}), context) for i in range(cube.sizes[TIME])]\n    out = xarray.concat(periods, dim=TIME, coords=\"minimal\", compat=\"override\")\n    return out.transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF postprocessing.py: baseline quality, extreme anomaly flag, 3x3 majority smoothing of the alert."
+    },
+    "postprocessing_label_list_head": {
+      "process_id": "array_concat",
+      "arguments": {
+        "array1": [
+          "worldcover",
+          "lc_mask",
+          "baseline_mean",
+          "baseline_std",
+          "baseline_count",
+          "baseline_primary_mean",
+          "baseline_primary_std",
+          "observed_mean",
+          "observed_valid_days",
+          "observed_valid_months"
+        ],
+        "array2": {
+          "from_node": "mean_band_names"
+        }
+      }
+    },
+    "postprocessing_label_list": {
+      "process_id": "array_concat",
+      "arguments": {
+        "array1": {
+          "from_node": "postprocessing_label_list_head"
+        },
+        "array2": [
+          "z_score",
+          "anomaly_class",
+          "anomaly_alert",
+          "baseline_quality",
+          "anomaly_extreme_flag",
+          "anomaly_alert_smoothed"
+        ]
+      }
+    },
+    "postprocessing_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "postprocessing"
+        },
+        "dimension": "bands",
+        "target": {
+          "from_node": "postprocessing_label_list"
+        }
+      }
+    },
+    "quality_check": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "observation_year": {
+            "from_parameter": "observation_year"
+          },
+          "baseline_start": 2016,
+          "include_yearly_means": "baseline",
+          "bands": [
+            "anomaly_alert_smoothed",
+            "baseline_quality",
+            "anomaly_extreme_flag",
+            "mean_*"
+          ],
+          "encode_nodata": true
+        },
+        "data": {
+          "from_node": "postprocessing_labels"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Quality check.\n\nMigrated from the output checks of ``Sentinel2NDVIAnomaliesProcessor._run_period`` (finite\nvalues, valid class codes, per-band valid pixel counts) and ``check_grid`` (resolution, CRS).\n\nThe cube is returned unchanged; the per-band report is sent with ``inspect``. openEO runs the\nUDF on chunks, so only per-pixel checks can fail here: \"no valid anomaly in the AOI\" is a\nwhole-AOI condition and is reported as a warning, not an error. The raster format (COG) is\nset by ``save_result``.\n\nInput cube:  dims ``(bands, y, x)`` (any of the bands of the post-processing output).\nOutput cube: the input cube, unchanged.\n\nContext (all optional):\n    strict (bool): Raise ``ValueError`` on a failed check, else only warn. Default True.\n    expected_resolution_m (float): Expected pixel size on x and y. Default: not checked.\n    expected_crs (str): Expected CRS, compared with ``cube.attrs[\"crs\"]`` when present.\n    class_breaks (list[float]): To know the valid ``anomaly_class`` values. Default 4 breaks.\n    min_baseline_years (int), baseline_fallback / annual_baseline_fallback (dict): To know the\n        valid ``baseline_quality`` values. Default 7 and 4 years.\n\"\"\"\n\nimport logging\n\nimport numpy as np\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\nNODATA = {\n    \"anomaly_class\": 0,\n    \"anomaly_alert\": 255,\n    \"anomaly_alert_smoothed\": 255,\n    \"anomaly_extreme_flag\": 255,\n    \"baseline_quality\": 255,\n}\n\n\ndef _allowed_values(context: dict) -> dict:\n    \"\"\"Return the valid codes of every categorical band (nodata included).\"\"\"\n    n_classes = len(context.get(\"class_breaks\", [-2, -1, 1, 2])) + 1\n    primary = int(context.get(\"min_baseline_years\", 7))\n    policy = context.get(\"baseline_fallback\") or context.get(\"annual_baseline_fallback\") or {}\n    minimum = int(policy.get(\"min_years\", 4))\n    return {\n        \"anomaly_class\": set(range(n_classes + 1)),\n        \"anomaly_alert\": {0, 1, 2, 3, 255},\n        \"anomaly_alert_smoothed\": {0, 1, 2, 3, 255},\n        \"anomaly_extreme_flag\": {0, 1, 2, 255},\n        \"baseline_quality\": set(range(2 + primary - minimum)) | {255},\n    }\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Check raster values, resolution and CRS; return the cube unchanged.\"\"\"\n    context = context or {}\n    errors, warnings, report = [], [], {}\n    allowed = _allowed_values(context)\n\n    # -- Raster values\n    for name in cube[BANDS].values.tolist():\n        data = cube.sel({BANDS: name}, drop=True).values\n        if np.isinf(data).any():\n            errors.append(f\"{name}: contains infinite values\")\n        present = data[~np.isnan(data)] if np.issubdtype(data.dtype, np.floating) else data.ravel()\n        if name in allowed:\n            unexpected = np.setdiff1d(np.unique(present), sorted(allowed[name]))\n            if unexpected.size:\n                errors.append(f\"{name}: unexpected values {unexpected.tolist()}\")\n            present = present[present != NODATA[name]]\n        report[name] = {\n            \"valid_pixels\": int(present.size),\n            \"valid_fraction\": present.size / max(1, data.size),\n        }\n    if \"z_score\" in report and not report[\"z_score\"][\"valid_pixels\"]:\n        warnings.append(\"no valid anomaly pixel in this chunk\")\n\n    # -- Spatial resolution\n    expected = context.get(\"expected_resolution_m\")\n    if expected is not None:\n        for dim in (\"x\", \"y\"):\n            if dim in cube.dims and cube.sizes[dim] > 1:\n                steps = np.abs(np.diff(cube[dim].values.astype(\"float64\")))\n                if not np.allclose(steps, expected, rtol=0, atol=1e-6 * expected):\n                    errors.append(f\"{dim} resolution {np.unique(steps).tolist()} != {expected}\")\n\n    # -- Projection (CRS)\n    expected_crs = context.get(\"expected_crs\")\n    crs = cube.attrs.get(\"crs\")\n    if expected_crs is not None and crs is not None and str(crs) != str(expected_crs):\n        errors.append(f\"CRS {crs} != {expected_crs}\")\n\n    inspect(message=\"quality_check: report\", data=report)\n    for message in warnings:\n        inspect(message=f\"quality_check: {message}\", level=\"warning\")\n    if errors:\n        if context.get(\"strict\", True):\n            raise ValueError(\"Quality check failed: \" + \"; \".join(errors))\n        for message in errors:\n            inspect(message=f\"quality_check: {message}\", level=\"error\")\n    return cube\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF quality_check.py: range, class and resolution checks."
+    },
+    "delivery": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "observation_year": {
+            "from_parameter": "observation_year"
+          },
+          "baseline_start": 2016,
+          "include_yearly_means": "baseline",
+          "bands": [
+            "anomaly_alert_smoothed",
+            "baseline_quality",
+            "anomaly_extreme_flag",
+            "mean_*"
+          ],
+          "encode_nodata": true
+        },
+        "data": {
+          "from_node": "quality_check"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Packaging & Delivery.\n\nSelects the delivered bands, gives them their delivery names and encodes NaN with each\nproduct's nodata value (the nodata values of the original GeoTIFFs in\n``sentinel_2_ndvi_anomalies.py``). Writing the files (GeoTIFF / COG) is ``save_result``;\nSTAC Items, thumbnails and report.json are not part of the UDF.\n\nDeliverables (graph):\n- Anomaly alert (yearly/monthly): ``anomaly_alert_smoothed`` (or ``anomaly_alert``).\n- Anomaly 5class (yearly/monthly): ``anomaly_class``.\n- Ancillary: ``baseline_quality`` (``baseline_year_per_month_quality`` for monthly runs) and\n  ``anomaly_extreme_flag``.\n- Intermediate: ``baseline_mean``, ``baseline_std``.\n\nA cube has a single data type: to keep uint8 products as uint8, ``filter_bands`` each group\nand save it separately.\n\nInput cube:  dims ``(bands, y, x)``, output of ``postprocessing`` / ``quality_check``.\nOutput cube: dims ``(bands, y, x)`` with the delivered bands only, NaN replaced by nodata.\n\nContext (all optional):\n    bands (list[str]): Bands to deliver (internal names, or ``fnmatch`` patterns such as\n        ``\"mean_*\"``, which select the matching bands in cube order). Missing bands are\n        skipped with a warning. Default: every deliverable above.\n    calendar_month (int | None): Set for monthly runs (per-month baseline output names).\n    nodata (dict): Per-band nodata overrides.\n    encode_nodata (bool): Write each band's nodata value (as the original GeoTIFFs do). Set it\n        to False when ``save_result`` writes a float file with NaN as nodata: then the nodata\n        codes (e.g. 255 of the alert) become NaN too. Default True.\n\"\"\"\n\nimport fnmatch\nimport logging\n\nimport numpy as np\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\nTIME = \"t\"  # present in monthly runs: one label per month\nFLOAT_NODATA = -9999.0\nDEFAULT_BANDS = [\n    \"anomaly_alert_smoothed\",\n    \"anomaly_class\",\n    \"baseline_quality\",\n    \"anomaly_extreme_flag\",\n    \"baseline_mean\",\n    \"baseline_std\",\n]\nNODATA = {\n    \"anomaly_alert\": 255,\n    \"anomaly_alert_smoothed\": 255,\n    \"anomaly_class\": 0,\n    \"anomaly_extreme_flag\": 255,\n    \"baseline_quality\": 255,\n    \"baseline_count\": 65535,\n    \"observed_valid_days\": 65535,\n    \"observed_valid_months\": 255,\n}\n\n\ndef _apply_period(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Select, rename and nodata-encode the delivered bands.\"\"\"\n    context = context or {}\n    available = cube[BANDS].values.tolist()\n    wanted = context.get(\"bands\", DEFAULT_BANDS)\n    selected, missing = [], []\n    for pattern in wanted:\n        matches = [b for b in available if fnmatch.fnmatchcase(b, pattern)]\n        selected += [b for b in matches if b not in selected]\n        missing += [] if matches else [pattern]\n    if missing:\n        inspect(message=f\"delivery: bands not in the cube, skipped: {missing}\", level=\"warning\")\n    if not selected:\n        raise ValueError(f\"None of the delivery bands {wanted} is in the cube {available}\")\n\n    nodata = {**NODATA, **context.get(\"nodata\", {})}\n    out = cube.sel({BANDS: selected}).astype(\"float64\")\n    fill = xarray.DataArray(\n        [nodata.get(b, FLOAT_NODATA) for b in selected], dims=[BANDS], coords={BANDS: selected}\n    )\n    if context.get(\"encode_nodata\", True):\n        out = out.where(np.isfinite(out), fill)\n    else:\n        out = out.where(np.isfinite(out) & (out != fill))\n\n    monthly = context.get(\"calendar_month\") is not None or context.get(\"time_step\") == \"monthly\"\n    renames = {\n        \"baseline_count\": \"baseline_year_per_month_count\" if monthly else \"baseline_year_count\",\n        \"baseline_quality\": (\"baseline_year_per_month_quality\" if monthly else \"baseline_quality\"),\n    }\n    out = out.assign_coords({BANDS: [renames.get(b, b) for b in selected]})\n    inspect(message=\"delivery: bands\", data=out[BANDS].values.tolist())\n    return out.transpose(*cube.dims)\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Apply the step to the cube, one month at a time in monthly runs.\n\n    Monthly runs (``time_step=\"monthly\"``) carry one ``t`` label per month: each month is\n    processed on its own, as the processor's per-month runs.\n    \"\"\"\n    if TIME not in cube.dims:\n        return _apply_period(cube, context)\n    periods = [_apply_period(cube.isel({TIME: i}), context) for i in range(cube.sizes[TIME])]\n    out = xarray.concat(periods, dim=TIME, coords=\"minimal\", compat=\"override\")\n    return out.transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF delivery.py: delivered bands, renamed, with their nodata codes."
+    },
+    "delivery_label_list": {
+      "process_id": "array_concat",
+      "arguments": {
+        "array1": [
+          "anomaly_alert_smoothed",
+          "baseline_quality",
+          "anomaly_extreme_flag"
+        ],
+        "array2": {
+          "from_node": "mean_band_names"
+        }
+      }
+    },
+    "delivery_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "delivery"
+        },
+        "dimension": "bands",
+        "target": {
+          "from_node": "delivery_label_list"
+        }
+      }
+    },
+    "anomaly_bands": {
+      "process_id": "filter_bands",
+      "arguments": {
+        "bands": [
+          "anomaly_alert_smoothed",
+          "baseline_quality",
+          "anomaly_extreme_flag"
+        ],
+        "data": {
+          "from_node": "delivery_labels"
+        }
+      },
+      "description": "Bands of the anomaly Item."
+    },
+    "anomaly_to_uint8": {
+      "process_id": "convert_data_type",
+      "arguments": {
+        "data": {
+          "from_node": "anomaly_bands"
+        },
+        "data_type": "uint8ud255"
+      },
+      "description": "Anomaly bands as uint8, nodata 255."
+    },
+    "anomaly_item_id": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "CMS_06_Vegetation_Health_Anomaly",
+          "_",
+          {
+            "from_parameter": "aoi_name"
+          },
+          "_",
+          {
+            "from_parameter": "observation_year"
+          }
+        ]
+      }
+    },
+    "save_anomaly": {
+      "process_id": "save_result",
+      "arguments": {
+        "data": {
+          "from_node": "anomaly_to_uint8"
+        },
+        "format": "GTiff",
+        "options": {
+          "filename_prefix": {
+            "from_node": "anomaly_item_id"
+          }
+        }
+      },
+      "description": "Anomaly Item (GeoTIFF)."
+    },
+    "means_bands": {
+      "process_id": "filter_bands",
+      "arguments": {
+        "bands": {
+          "from_node": "mean_band_names"
+        },
+        "data": {
+          "from_node": "delivery_labels"
+        }
+      },
+      "description": "mean_<YYYY> bands of the means Item."
+    },
+    "means_to_float64": {
+      "process_id": "convert_data_type",
+      "arguments": {
+        "data": {
+          "from_node": "means_bands"
+        },
+        "data_type": "float64ud-9999.0"
+      },
+      "description": "Yearly means as float64, nodata -9999."
+    },
+    "means_item_id": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "CMS_06_Vegetation_Health_Anomaly",
+          "_Means_",
+          {
+            "from_parameter": "aoi_name"
+          },
+          "_",
+          {
+            "from_parameter": "observation_year"
+          }
+        ]
+      }
+    },
+    "save_means": {
+      "process_id": "save_result",
+      "arguments": {
+        "data": {
+          "from_node": "means_to_float64"
+        },
+        "format": "GTiff",
+        "options": {
+          "filename_prefix": {
+            "from_node": "means_item_id"
+          }
+        }
+      },
+      "result": true,
+      "description": "Means Item (GeoTIFF)."
+    }
+  },
+  "id": "compute_carbon_markets_s2_ndvi_anomalies",
+  "summary": "Sentinel-2 NDVI vegetation health anomalies, annual (openEO UDF chain).",
+  "description": "z-score of the observed NDVI against the baseline years, reclassified into vegetation stress alerts. Writes two Items: the anomaly rasters and the NDVI means of the baseline years.",
+  "parameters": [
+    {
+      "name": "aoi",
+      "description": "Area of interest: GeoJSON polygon(s), lon/lat.",
+      "schema": {
+        "type": "object",
+        "subtype": "geojson"
+      }
+    },
+    {
+      "name": "aoi_name",
+      "description": "AOI region, used in the Item names (CMS_06_Vegetation_Health_Anomaly_<aoi_name>_<observation_year>).",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "Ecuador",
+          "Madagascar"
+        ]
+      }
+    },
+    {
+      "name": "observation_year",
+      "description": "Year to analyze (the baseline is from 2016 to observation_year - 1).",
+      "schema": {
+        "type": "integer"
+      }
+    }
+  ]
+}
