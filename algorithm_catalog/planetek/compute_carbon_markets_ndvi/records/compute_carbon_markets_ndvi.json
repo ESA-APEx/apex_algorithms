@@ -55,7 +55,7 @@
       "rel": "application",
       "type": "application/vnd.openeo+json;type=process",
       "title": "openEO Process Definition",
-      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/planetek/compute_carbon_markets_ndvi/openeo_udp/compute_carbon_markets_ndvi.json"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/53136e1216774a2e30c13ca0e88e38ce08aeaf31/algorithm_catalog/planetek/compute_carbon_markets_ndvi/openeo_udp/compute_carbon_markets_ndvi.json"
     },
     {
       "rel": "service",
