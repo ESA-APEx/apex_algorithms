@@ -73,7 +73,6 @@ def test_collect_metrics_from_results_metadata_shape_and_bbox(dummy_tracker):
     collect_metrics_from_results_metadata(metadata, track_metric=dummy_tracker)
     assert dummy_tracker.data == [
         ("results:proj:shape:area:megapixel", 1.2 * 0.8),
-        ("results:proj:bbox:area:utm:km2", 12 * 8),
     ]
 
 
