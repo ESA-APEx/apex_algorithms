@@ -110,6 +110,12 @@
       "type": "text/html",
       "title": "OpenEO Web Editor",
       "href": "https://editor.openeo.org/?wizard=UDP&wizard%7Eprocess=leon_p6&wizard%7EprocessUrl=https%3A%2F%2Fraw.githubusercontent.com%2FESA-APEx%2Fapex_algorithms%2F00c53b613c9f7cc91574eb854f880895c2692654%2Falgorithm_catalog%2Fassimila%2Fleon_p6%2Fopeneo_udp%2Fleon_p6.json&server=https%3A%2F%2Fopeneofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "thumbnail",
+      "type": "image/png",
+      "title": "Thumbnail image",
+      "href": "./thumbnail.png"
     }
   ]
 }
