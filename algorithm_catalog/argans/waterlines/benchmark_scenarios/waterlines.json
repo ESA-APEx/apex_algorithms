@@ -36,6 +36,9 @@
         "result": true
       }
     },
-    "reference_data": {}
+    "reference_data": {
+      "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/232-cdse!tests_test_benchmarks.py__test_run_benchmark_waterlines_!actual/job-results.json",
+      "vectorcube.geojson": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/232-cdse!tests_test_benchmarks.py__test_run_benchmark_waterlines_!actual/vectorcube.geojson"
+    }
   }
 ]
