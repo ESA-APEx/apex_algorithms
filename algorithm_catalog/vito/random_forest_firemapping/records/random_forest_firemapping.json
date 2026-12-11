@@ -12,7 +12,7 @@
     "type": "service",
     "title": "Forest Fire Mapping using Random Forest based on Sentinel-2 and Sentinel-1 data",
     "description": "An openEO process example for mapping forest fires using Random Forest based on Sentinel-2 and Sentinel-1 data.",
-    "cost_estimate": 0.45,
+    "cost_estimate": 0.095,
     "cost_unit": "platform credits per km²",
     "keywords": [
       "Natural Hazards",
