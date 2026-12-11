@@ -913,10 +913,7 @@
     },
     {
       "name": "spatial_resolution",
-      "description": [
-        "The spatial resolution to process. Units: meters. ",
-        "Data are resampled to this resolution. "
-      ],
+      "description": "The spatial resolution to process. Units: meters. Data are resampled to this resolution. ",
       "schema": {
         "type": "number"
       },
