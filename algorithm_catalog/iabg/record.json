@@ -1,0 +1,55 @@
+{
+  "id": "iabg",
+  "type": "Feature",
+  "conformsTo": [
+    "https://www.opengis.net/spec/ogcapi-records-1/1.0/req/record-core"
+  ],
+  "properties": {
+    "created": "2026-12-03T00:00:00Z",
+    "updated": "2026-12-07T00:00:00Z",
+    "type": "algorithm_provider",
+    "title": "IABG",
+    "description": "",
+    "keywords": [],
+    "language": {
+      "code": "en-US",
+      "name": "English (United States)"
+    },
+    "languages": [
+      {
+        "code": "en-US",
+        "name": "English (United States)"
+      }
+    ],
+    "contacts": [],
+    "themes": [],
+    "license": "Other",
+    "acl": {
+      "admin": [
+        "@iabg.de",
+        "@vito.be"
+      ]
+    }
+  },
+  "linkTemplates": [],
+  "links": [
+    {
+      "rel": "website",
+      "type": "text/html",
+      "title": "IABG",
+      "href": "https://eo4cm.apex.esa.int/en"
+    },
+    {
+      "rel": "logo-light",
+      "type": "image/png",
+      "title": "Logo",
+      "href": "https://raw.githubusercontent.com/jcortesr/eocm/059d4b4fd8a54f4b61cf3552a05dd437edfe7bf8/apex_service/images/iabg-logo-v26-blue-rgb.png"
+    },
+    {
+      "rel": "logo-dark",
+      "type": "image/png",
+      "title": "Logo",
+      "href": "https://raw.githubusercontent.com/jcortesr/eocm/059d4b4fd8a54f4b61cf3552a05dd437edfe7bf8/apex_service/images/iabg-logo-v26-blue-rgb.png"
+    }
+  ]
+}

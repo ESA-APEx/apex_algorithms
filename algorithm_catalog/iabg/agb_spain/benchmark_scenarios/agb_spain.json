@@ -1,0 +1,26 @@
+[
+  {
+    "id": "agb_spain_tile5_centre",
+    "type": "openeo",
+    "description": "AGB prediction for a 555 m box in the centre of tile 5.",
+    "backend": "openeofed.dataspace.copernicus.eu",
+    "process_graph": {
+      "agb_spain1": {
+        "process_id": "agb_spain",
+        "namespace": "https://raw.githubusercontent.com/jcortesr/eocm/v0.1.2/apex_service/openeo_udp/agb_spain.json",
+        "arguments": {
+          "spatial_extent": {
+            "west": -2.90254,
+            "south": 41.69199,
+            "east": -2.89754,
+            "north": 41.69699,
+            "crs": "EPSG:4326"
+          },
+          "year": 2026
+        },
+        "result": true
+      }
+    },
+    "reference_data": {}
+  }
+]
