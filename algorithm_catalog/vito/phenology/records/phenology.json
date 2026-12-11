@@ -12,7 +12,7 @@
     "type": "service",
     "title": "Phenology metrics from Sentinel-2 NDVI",
     "description": "Computes phenology metrics that is designed to investigate the seasonality of satellite timeseries data and their relationship with dynamic vegetation properties such as phenology and temporal growth patterns.",
-    "cost_estimate": 10,
+    "cost_estimate": 0.05,
     "cost_unit": "platform credits per km²",
     "keywords": [
       "Data Analysis and Visualization",
