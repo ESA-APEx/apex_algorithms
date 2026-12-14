@@ -7,7 +7,7 @@
     "process_graph": {
       "computecarbonmarketss2ndvianomalies1": {
         "process_id": "compute_carbon_markets_s2_ndvi_anomalies",
-        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/openeo_udp/compute_carbon_markets_s2_ndvi_anomalies.json",
+        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/b1d41675a562d035579b574f11b976aec0b21c03/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/openeo_udp/compute_carbon_markets_s2_ndvi_anomalies.json",
         "arguments": {
           "aoi": {
             "type": "FeatureCollection",

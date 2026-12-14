@@ -81,13 +81,13 @@
       "rel": "webapp",
       "type": "text/html",
       "title": "OpenEO Web Editor",
-      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=computecarbonmarketss2ndvianomalies&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/openeo_udp/compute_carbon_markets_s2_ndvi_anomalies.json&server=https://openeofed.dataspace.copernicus.eu"
+      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=computecarbonmarketss2ndvianomalies&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/b1d41675a562d035579b574f11b976aec0b21c03/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/openeo_udp/compute_carbon_markets_s2_ndvi_anomalies.json&server=https://openeofed.dataspace.copernicus.eu"
     },
     {
       "rel": "thumbnail",
       "type": "image/png",
       "title": "Thumbnail image",
-      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/records/thumbnail.png"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/b1d41675a562d035579b574f11b976aec0b21c03/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/records/thumbnail.png"
     }
   ]
 }
