@@ -22,11 +22,16 @@ def get_service_ogc_record_schema() -> dict:
 
 def validate_service_ogc_record(record: dict) -> None:
     jsonschema.validate(instance=record, schema=get_service_ogc_record_schema())
-    for index, tier in enumerate(record["properties"].get("degressive_license_price", [])):
+    pricing = record["properties"].get("degressive_license_price", [])
+    tiers = pricing["tiers"] if isinstance(pricing, dict) else pricing
+    path = ["properties", "degressive_license_price"]
+    if isinstance(pricing, dict):
+        path.append("tiers")
+    for index, tier in enumerate(tiers):
         if tier["min_area_km2"] >= tier["max_area_km2"]:
             raise jsonschema.ValidationError(
                 "min_area_km2 must be less than max_area_km2",
-                path=["properties", "degressive_license_price", index],
+                path=[*path, index],
             )
 
 
