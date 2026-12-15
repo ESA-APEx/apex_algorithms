@@ -2,23 +2,6 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "APEx Service - OGC API Record",
   "type": "object",
-  "$defs": {
-    "degressive_license_tiers": {
-      "type": "array",
-      "description": "Area ranges are in km², minimum-inclusive and maximum-exclusive; prices are credits per hectare.",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "required": ["min_area_km2", "max_area_km2", "credits_per_ha"],
-        "properties": {
-          "min_area_km2": { "type": "number", "minimum": 0 },
-          "max_area_km2": { "type": "number", "exclusiveMinimum": 0 },
-          "credits_per_ha": { "type": "number", "minimum": 0 }
-        },
-        "additionalProperties": false
-      }
-    }
-  },
   "required": [
     "id",
     "type",
@@ -124,22 +107,36 @@
           "description": "Unit for expressing the execution cost of the service"
         },
         "degressive_license_price": {
-          "description": "Optional area-based license pricing and provider-supplied explanation. Existing arrays of tiers remain supported.",
-          "oneOf": [
-            { "$ref": "#/$defs/degressive_license_tiers" },
-            {
-              "type": "object",
-              "required": ["tiers"],
-              "properties": {
-                "tiers": { "$ref": "#/$defs/degressive_license_tiers" },
-                "description": {
-                  "type": "string",
-                  "description": "Optional Markdown explanation of the license pricing and terms."
-                }
+          "type": "array",
+          "description": "Optional area-based license price tiers. Area ranges are in km², minimum-inclusive and maximum-exclusive; prices are credits per hectare.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "min_area_km2",
+              "max_area_km2",
+              "credits_per_ha"
+            ],
+            "properties": {
+              "min_area_km2": {
+                "type": "number",
+                "minimum": 0
               },
-              "additionalProperties": false
-            }
-          ]
+              "max_area_km2": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "credits_per_ha": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "degressive_license_price_description": {
+          "type": "string",
+          "description": "Optional Markdown explanation of the license pricing and terms."
         },
         "keywords": {
           "type": "array",
