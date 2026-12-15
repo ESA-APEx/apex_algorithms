@@ -118,27 +118,17 @@ The following tables illustrate how the various sections from the record are con
 
 ### Degressive License Pricing
 
-Records may optionally provide area-based license prices in `properties.degressive_license_price`. Each tier specifies its minimum and maximum area in km² and its price in credits per hectare. The minimum must be less than the maximum; it is inclusive and the maximum is exclusive, so adjacent tiers can share a boundary without overlap. Catalogue QA checks the bounds in addition to JSON Schema validation. The optional sibling `properties.degressive_license_price_description` provides a Markdown explanation of the license pricing and terms. Omit these fields when the corresponding information is not available.
+Records may optionally provide area-based license prices in `properties.degressive_license_price`. Its `tiers` array specifies minimum and maximum area in km² and price in credits per hectare. The minimum must be less than the maximum; it is inclusive and the maximum is exclusive, so adjacent tiers can share a boundary without overlap. Catalogue QA checks the bounds in addition to JSON Schema validation. The optional `description` provides a Markdown explanation of the license pricing and terms. Omit the pricing object when no pricing is available. The previously supported array-only format must be migrated to an object containing `tiers`.
 
 ```json
-"degressive_license_price": [
-  {
-    "min_area_km2": 0,
-    "max_area_km2": 10,
-    "credits_per_ha": 350
-  },
-  {
-    "min_area_km2": 10,
-    "max_area_km2": 100,
-    "credits_per_ha": 100
-  },
-  {
-    "min_area_km2": 100,
-    "max_area_km2": 1000,
-    "credits_per_ha": 10
-  }
-],
-"degressive_license_price_description": "## License terms\n\n- Example term supplied by the provider."
+"degressive_license_price": {
+  "description": "## License terms\n\n- Example term supplied by the provider.",
+  "tiers": [
+    { "min_area_km2": 0, "max_area_km2": 10, "credits_per_ha": 350 },
+    { "min_area_km2": 10, "max_area_km2": 100, "credits_per_ha": 100 },
+    { "min_area_km2": 100, "max_area_km2": 1000, "credits_per_ha": 10 }
+  ]
+}
 ```
 
 ### Sidebar
@@ -147,7 +137,7 @@ Records may optionally provide area-based license prices in `properties.degressi
 | :--- | :--- | :--- |
 | About | Short description of the service | `properties.description` |
 | Cost estimation| Estimated execution cost of the service | The actual price is determined by `properties.cost_estimate` and the unit by `properties.cost_units` |
-| Degressive license pricing | Optional area-based license price tiers and explanation | `properties.degressive_license_price`, `properties.degressive_license_price_description` |
+| Degressive license pricing | Optional area-based license price tiers and explanation | `properties.degressive_license_price` |
 | Format | Supported output formats of the service | List of the `name` properties within the `properties.formats` array | 
 | License | License linked to the usage of the service | `properties.license` | 
 | Legal Agreement | Legal agreement linked to the usage of the service | Entry in the `properties.links` section where `rel` is set to `license`|
