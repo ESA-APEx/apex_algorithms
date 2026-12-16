@@ -79,7 +79,7 @@
         },
         "data": null,
         "runtime": "EOAP-CWL",
-        "udf": "https://raw.githubusercontent.com/GEO-BON/bon-in-a-box-pipelines-cwl/refs/heads/main/workflows-packed/SDM/SDM_maxEnt_multi_STAC.cwl"
+        "udf": "https://raw.githubusercontent.com/EmileSonneveld/bon-in-a-box-pipelines-cwl/datacube-stac-url/workflows-packed/SDM/SDM_maxEnt_multi_STAC.cwl"
       },
       "result": true
     }

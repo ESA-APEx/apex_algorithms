@@ -17,7 +17,7 @@ from esa_apex_toolbox.cwl_to_udp_utils import (
     normalize_cwl_doc,
 )
 
-cwl_url = "https://raw.githubusercontent.com/GEO-BON/bon-in-a-box-pipelines-cwl/refs/heads/main/workflows-packed/SDM/SDM_maxEnt_multi_STAC.cwl"
+cwl_url = "https://raw.githubusercontent.com/EmileSonneveld/bon-in-a-box-pipelines-cwl/datacube-stac-url/workflows-packed/SDM/SDM_maxEnt_multi_STAC.cwl"
 
 
 def _clean_input(cwl_input: dict) -> dict:
