@@ -117,7 +117,7 @@
     {
       "rel": "webapp",
       "type": "text/html",
-      "title": "OpenEO Studio",
+      "title": "Open in openEO Studio",
       "href": "https://studio.url/?project_url=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/developmentseed/sand_oriented_land_cover_classification/openeo_studio/project.json"
     },
     {
