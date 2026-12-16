@@ -1,0 +1,835 @@
+{
+  "process_graph": {
+    "dateshift1": {
+      "process_id": "date_shift",
+      "arguments": {
+        "date": {
+          "from_parameter": "flood_date"
+        },
+        "unit": "day",
+        "value": 1
+      }
+    },
+    "loadcollection1": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "VH",
+          "VV"
+        ],
+        "id": "SENTINEL1_GRD_SIGMA0",
+        "properties": {
+          "sat:orbit_state": {
+            "process_graph": {
+              "eq1": {
+                "process_id": "eq",
+                "arguments": {
+                  "x": {
+                    "from_parameter": "value"
+                  },
+                  "y": {
+                    "from_parameter": "orbit_direction"
+                  }
+                },
+                "result": true
+              }
+            }
+          }
+        },
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_parameter": "flood_date"
+          },
+          {
+            "from_node": "dateshift1"
+          }
+        ]
+      }
+    },
+    "reducedimension1": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection1"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "max1": {
+              "process_id": "max",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels1": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension1"
+        },
+        "dimension": "bands",
+        "target": [
+          "VH_post",
+          "VV_post"
+        ]
+      }
+    },
+    "runudf1": {
+      "process_id": "run_udf",
+      "arguments": {
+        "data": [
+          {
+            "flood_date": {
+              "from_parameter": "flood_date"
+            },
+            "orbit_direction": {
+              "from_parameter": "orbit_direction"
+            },
+            "spatial_extent": {
+              "from_parameter": "spatial_extent"
+            }
+          }
+        ],
+        "runtime": "Python",
+        "udf": "\"\"\"Select a reference date for one Sentinel-1 overpass.\n\nThe structured input is a list containing one object with flood_date (YYYY-MM-DD),\norbit_direction (ascending or descending), and either spatial_extent (a bounding\nbox including an optional CRS) or aoi (GeoJSON geometry) and aoi_crs (a projected\nCRS such as 3812). An optional relative_orbit selects the overpass when multiple\nrelative orbits are present. Different search areas can select different dates.\n\nThe structured output is [reference_date, relative_orbit].\n\"\"\"\n\nimport datetime\nimport json\nimport math\nfrom urllib.parse import urlencode, urljoin\nfrom urllib.request import urlopen\nfrom typing import Optional\n\nfrom openeo.udf import UdfData, inspect\nfrom openeo.udf.structured_data import StructuredData\nfrom pyproj import CRS, Transformer\nfrom shapely.geometry import box, mapping, shape\nfrom shapely.ops import transform, unary_union\n\n\nSTAC_SEARCH_URL = \"https://stac.terrascope.be/search\"\nSTAC_COLLECTION = \"terrascope-s1-grd-sigma0-v1\"\nMIN_COVERAGE = 0.9\n\n\ndef search_images(date, geometry, crs):\n    to_wgs84 = Transformer.from_crs(crs, 4326, always_xy=True)\n    bbox = to_wgs84.transform_bounds(*geometry.bounds, densify_pts=21)\n    params = {\n        \"collections\": STAC_COLLECTION,\n        \"bbox\": \",\".join(str(value) for value in bbox),\n        \"datetime\": f\"{date}T00:00:00Z/{date}T23:59:59Z\",\n        \"query\": json.dumps({\"sar:instrument_mode\": {\"eq\": \"IW\"}}),\n        \"limit\": 100,\n    }\n    url = f\"{STAC_SEARCH_URL}?{urlencode(params)}\"\n    visited = set()\n    features = []\n    while url:\n        if url in visited:\n            raise ValueError(\"STAC pagination returned a repeated next link\")\n        visited.add(url)\n        with urlopen(url, timeout=30) as response:\n            page = json.load(response)\n        features.extend(page[\"features\"])\n        next_links = [link for link in page.get(\"links\", []) if link.get(\"rel\") == \"next\"]\n        if len(next_links) > 1:\n            raise ValueError(\"STAC response contains multiple next links\")\n        if next_links:\n            link = next_links[0]\n            if link.get(\"method\", \"GET\").upper() != \"GET\":\n                raise ValueError(\"STAC pagination requires an unsupported non-GET request\")\n            url = urljoin(url, link[\"href\"])\n        else:\n            url = None\n    return features\n\n\ndef project_image_geometry(item, crs):\n    if item.get(\"geometry\") is None:\n        raise ValueError(f\"STAC item {item.get('id')} has no geometry\")\n    to_aoi_crs = Transformer.from_crs(4326, crs, always_xy=True)\n    return transform(to_aoi_crs.transform, shape(item[\"geometry\"]))\n\n\ndef matching_images(items, date, direction):\n    result = []\n    for item in items:\n        properties = item[\"properties\"]\n        item_date = properties[\"datetime\"][:10]\n        item_direction = properties[\"sat:orbit_state\"].lower()\n        if item_date == date and item_direction == direction:\n            result.append(item)\n    return result\n\n\ndef reference_area_from_extent(extent):\n    west, south, east, north = (extent[key] for key in (\"west\", \"south\", \"east\", \"north\"))\n    if not all(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)\n               for value in (west, south, east, north)):\n        raise ValueError(\"spatial_extent coordinates must be finite numbers\")\n    if not (west < east and south < north):\n        raise ValueError(\"spatial_extent must have west < east and south < north\")\n    geometry = box(west, south, east, north)\n    crs = CRS.from_user_input(extent.get(\"crs\", 4326))\n    if crs.is_geographic:\n        if crs.to_epsg() == 4326 and not (-180 <= west < east <= 180 and -90 <= south < north <= 90):\n            raise ValueError(\"spatial_extent has invalid EPSG:4326 coordinates\")\n        center = geometry.centroid\n        lon, lat = Transformer.from_crs(crs, 4326, always_xy=True).transform(center.x, center.y)\n        if not (math.isfinite(lon) and math.isfinite(lat) and -90 <= lat <= 90 and -180 <= lon <= 180):\n            raise ValueError(\"spatial_extent has invalid geographic coordinates\")\n        projected = CRS.from_proj4(\n            f\"+proj=laea +lat_0={lat} +lon_0={lon} +datum=WGS84 +units=m +no_defs\"\n        )\n        geometry = transform(Transformer.from_crs(crs, projected, always_xy=True).transform, geometry)\n        crs = projected\n    elif not crs.is_projected:\n        raise ValueError(\"spatial_extent CRS must be geographic or projected\")\n    return mapping(geometry), crs\n\n\ndef select_reference_date(flood_date, orbit_direction, aoi, aoi_crs, expected_relative_orbit: Optional[int] = None):\n    date = datetime.date.fromisoformat(flood_date)\n    direction = orbit_direction.lower()\n    if direction not in (\"ascending\", \"descending\"):\n        raise ValueError(\"orbit_direction must be 'ascending' or 'descending'\")\n    crs = CRS.from_user_input(aoi_crs)\n    if not crs.is_projected:\n        raise ValueError(\"aoi_crs must be a projected CRS for coverage calculations\")\n    aoi_geometry = shape(aoi).convex_hull\n    if aoi_geometry.is_empty or not aoi_geometry.is_valid or aoi_geometry.area <= 0:\n        raise ValueError(\"AOI must be a valid, non-empty polygon with positive area\")\n\n    flood_items = matching_images(search_images(flood_date, aoi_geometry, crs), flood_date, direction)\n    flood_images = [(item, project_image_geometry(item, crs)) for item in flood_items]\n    flood_images = [(item, geometry) for item, geometry in flood_images\n                    if geometry.intersection(aoi_geometry).area > 0]\n    if not flood_images:\n        raise ValueError(f\"No {direction} flood imagery found on {flood_date} covering the AOI\")\n    orbits = {item[\"properties\"][\"sat:relative_orbit\"] for item, _ in flood_images}\n    if expected_relative_orbit is not None:\n        if expected_relative_orbit not in orbits:\n            raise ValueError(\n                f\"Provided relative orbit {expected_relative_orbit} not found in flood imagery: {sorted(orbits)}\"\n            )\n        relative_orbit = expected_relative_orbit\n        flood_images = [\n            (item, geometry) for item, geometry in flood_images\n            if item[\"properties\"][\"sat:relative_orbit\"] == relative_orbit\n        ]\n    else:\n        if len(orbits) != 1:\n            raise ValueError(f\"Multiple relative orbits found for the flood overpass: {sorted(orbits)}\")\n        relative_orbit = next(iter(orbits))\n\n    flood_footprint = unary_union([geometry for _, geometry in flood_images]).convex_hull\n    search_area = aoi_geometry.intersection(flood_footprint)\n    if search_area.is_empty or search_area.area <= 0:\n        raise ValueError(\"Flood footprint does not overlap the AOI\")\n\n    for days in (6, 12, 18, 24):\n        reference_date = (date - datetime.timedelta(days=days)).isoformat()\n        items = matching_images(search_images(reference_date, search_area, crs), reference_date, direction)\n        images = [(item, project_image_geometry(item, crs)) for item in items]\n        images = [(item, geometry) for item, geometry in images\n                  if geometry.intersection(search_area).area > 0]\n        images.sort(key=lambda pair: pair[0][\"id\"], reverse=True)\n        versions = set()\n        unique_images = []\n        for item, geometry in images:\n            item_id = item[\"id\"]\n            version_key = item_id.rsplit(\"_\", 1)[0] if \"_\" in item_id else item_id\n            if version_key not in versions:\n                versions.add(version_key)\n                unique_images.append((item, geometry))\n\n        coverage = [\n            geometry.intersection(search_area).area / search_area.area\n            for item, geometry in unique_images\n            if item[\"properties\"][\"sat:relative_orbit\"] == relative_orbit\n        ]\n        if coverage and max(coverage) >= 0.01 and sum(coverage) >= MIN_COVERAGE:\n            inspect(message=f\"Selected reference date {reference_date}, relative orbit {relative_orbit}\")\n            return reference_date, relative_orbit\n\n    raise ValueError(f\"No suitable reference imagery found for {flood_date} up to 24 days before\")\n\n\ndef apply_udf_data(udf_data: UdfData) -> UdfData:\n    data = udf_data.get_structured_data_list()[0].data[0] # type: ignore\n    # Determine the area of interest (AOI) and its coordinate reference system (CRS).\n    if \"spatial_extent\" in data:\n        aoi, aoi_crs = reference_area_from_extent(data[\"spatial_extent\"])\n    else:\n        aoi, aoi_crs = data[\"aoi\"], data[\"aoi_crs\"]\n    # Select the reference date and corresponding relative orbit based on the flood date and AOI.\n    reference_date, relative_orbit = select_reference_date(\n        flood_date=data[\"flood_date\"],\n        orbit_direction=data[\"orbit_direction\"],\n        aoi=aoi,\n        aoi_crs=aoi_crs,\n        expected_relative_orbit=data.get(\"relative_orbit\"),\n    )\n    udf_data.set_structured_data_list([\n        StructuredData(\n            description=\"Reference date and matching relative orbit\",\n            data=[reference_date, relative_orbit],\n            type=\"list\",\n        )\n    ])\n    return udf_data\n"
+      }
+    },
+    "arrayelement1": {
+      "process_id": "array_element",
+      "arguments": {
+        "data": {
+          "from_node": "runudf1"
+        },
+        "index": 0
+      }
+    },
+    "dateshift2": {
+      "process_id": "date_shift",
+      "arguments": {
+        "date": {
+          "from_node": "arrayelement1"
+        },
+        "unit": "day",
+        "value": 1
+      }
+    },
+    "loadcollection2": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "VH",
+          "VV"
+        ],
+        "id": "SENTINEL1_GRD_SIGMA0",
+        "properties": {
+          "sat:orbit_state": {
+            "process_graph": {
+              "eq2": {
+                "process_id": "eq",
+                "arguments": {
+                  "x": {
+                    "from_parameter": "value"
+                  },
+                  "y": {
+                    "from_parameter": "orbit_direction"
+                  }
+                },
+                "result": true
+              }
+            }
+          }
+        },
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "arrayelement1"
+          },
+          {
+            "from_node": "dateshift2"
+          }
+        ]
+      }
+    },
+    "reducedimension2": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection2"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "max2": {
+              "process_id": "max",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels2": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension2"
+        },
+        "dimension": "bands",
+        "target": [
+          "VH_pre",
+          "VV_pre"
+        ]
+      }
+    },
+    "mergecubes1": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "renamelabels1"
+        },
+        "cube2": {
+          "from_node": "renamelabels2"
+        }
+      }
+    },
+    "runudf2": {
+      "process_id": "run_udf",
+      "arguments": {
+        "data": [
+          {
+            "flood_date": {
+              "from_parameter": "flood_date"
+            },
+            "year_ranges": [
+              [
+                "PermanentWater",
+                [
+                  2015,
+                  2025
+                ]
+              ],
+              [
+                "Trees",
+                [
+                  2015,
+                  2025
+                ]
+              ],
+              [
+                "FruitTrees",
+                [
+                  2015,
+                  2024
+                ]
+              ]
+            ]
+          }
+        ],
+        "runtime": "Python",
+        "udf": "\"\"\"Select yearly ancillary intervals from fixed per-layer year ranges.\"\"\"\n\nfrom datetime import date\n\nfrom openeo.udf import UdfData, inspect\nfrom openeo.udf.structured_data import StructuredData\n\n\ndef apply_udf_data(udf_data: UdfData) -> UdfData:\n    data = udf_data.get_structured_data_list()[0].data[0] # type: ignore\n    # Extract the flood year from the provided flood date.\n    flood_year = date.fromisoformat(data[\"flood_date\"]).year\n    intervals = []\n    # Iterate over each layer and its available year range to determine the appropriate interval.\n    for layer, bounds in data[\"year_ranges\"]:\n        if (\n            not isinstance(bounds, list)\n            or len(bounds) != 2\n            or any(type(year) is not int for year in bounds)\n            or not 1 <= bounds[0] <= bounds[1] <= 9998\n        ):\n            raise ValueError(f\"Invalid available year range for {layer}: {bounds}\")\n        year = min(max(flood_year, bounds[0]), bounds[1])\n        inspect(message=f\"Selected ancillary year {year} for {layer}\")\n        # Append the start and end dates of the selected interval for this layer.\n        intervals.extend([f\"{year:04d}-01-01\", f\"{year + 1:04d}-01-01\"])\n    udf_data.set_structured_data_list([\n        StructuredData(description=\"Ancillary temporal interval boundaries\", data=intervals, type=\"list\")\n    ])\n    return udf_data\n"
+      }
+    },
+    "arrayelement2": {
+      "process_id": "array_element",
+      "arguments": {
+        "data": {
+          "from_node": "runudf2"
+        },
+        "index": 0
+      }
+    },
+    "arrayelement3": {
+      "process_id": "array_element",
+      "arguments": {
+        "data": {
+          "from_node": "runudf2"
+        },
+        "index": 1
+      }
+    },
+    "loadstac1": {
+      "process_id": "load_stac",
+      "arguments": {
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "arrayelement2"
+          },
+          {
+            "from_node": "arrayelement3"
+          }
+        ],
+        "url": "/data/open/flood-mapping/STAC/v01/PermanentWater/collection.json"
+      }
+    },
+    "reducedimension3": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadstac1"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "max3": {
+              "process_id": "max",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels3": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension3"
+        },
+        "dimension": "bands",
+        "target": [
+          "PermanentWater"
+        ]
+      }
+    },
+    "mergecubes2": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes1"
+        },
+        "cube2": {
+          "from_node": "renamelabels3"
+        }
+      }
+    },
+    "arrayelement4": {
+      "process_id": "array_element",
+      "arguments": {
+        "data": {
+          "from_node": "runudf2"
+        },
+        "index": 2
+      }
+    },
+    "arrayelement5": {
+      "process_id": "array_element",
+      "arguments": {
+        "data": {
+          "from_node": "runudf2"
+        },
+        "index": 3
+      }
+    },
+    "loadstac2": {
+      "process_id": "load_stac",
+      "arguments": {
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "arrayelement4"
+          },
+          {
+            "from_node": "arrayelement5"
+          }
+        ],
+        "url": "/data/open/flood-mapping/STAC/v01/Trees/collection.json"
+      }
+    },
+    "reducedimension4": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadstac2"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "max4": {
+              "process_id": "max",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels4": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension4"
+        },
+        "dimension": "bands",
+        "target": [
+          "Trees"
+        ]
+      }
+    },
+    "mergecubes3": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes2"
+        },
+        "cube2": {
+          "from_node": "renamelabels4"
+        }
+      }
+    },
+    "arrayelement6": {
+      "process_id": "array_element",
+      "arguments": {
+        "data": {
+          "from_node": "runudf2"
+        },
+        "index": 4
+      }
+    },
+    "arrayelement7": {
+      "process_id": "array_element",
+      "arguments": {
+        "data": {
+          "from_node": "runudf2"
+        },
+        "index": 5
+      }
+    },
+    "loadstac3": {
+      "process_id": "load_stac",
+      "arguments": {
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "arrayelement6"
+          },
+          {
+            "from_node": "arrayelement7"
+          }
+        ],
+        "url": "/data/open/flood-mapping/STAC/v01/FruitTrees/collection.json"
+      }
+    },
+    "reducedimension5": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadstac3"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "max5": {
+              "process_id": "max",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels5": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension5"
+        },
+        "dimension": "bands",
+        "target": [
+          "FruitTrees"
+        ]
+      }
+    },
+    "mergecubes4": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes3"
+        },
+        "cube2": {
+          "from_node": "renamelabels5"
+        }
+      }
+    },
+    "loadstac4": {
+      "process_id": "load_stac",
+      "arguments": {
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "url": "/data/open/flood-mapping/STAC/v01/FloodProbability/collection.json"
+      }
+    },
+    "reducedimension6": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadstac4"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "max6": {
+              "process_id": "max",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels6": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension6"
+        },
+        "dimension": "bands",
+        "target": [
+          "FloodProbability"
+        ]
+      }
+    },
+    "mergecubes5": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes4"
+        },
+        "cube2": {
+          "from_node": "renamelabels6"
+        }
+      }
+    },
+    "loadstac5": {
+      "process_id": "load_stac",
+      "arguments": {
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "url": "/data/open/flood-mapping/STAC/v01/FloodDepth/collection.json"
+      }
+    },
+    "reducedimension7": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadstac5"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "max7": {
+              "process_id": "max",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels7": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension7"
+        },
+        "dimension": "bands",
+        "target": [
+          "FloodDepth"
+        ]
+      }
+    },
+    "mergecubes6": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes5"
+        },
+        "cube2": {
+          "from_node": "renamelabels7"
+        }
+      }
+    },
+    "loadstac6": {
+      "process_id": "load_stac",
+      "arguments": {
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "url": "/data/open/flood-mapping/STAC/v01/DEM/collection.json"
+      }
+    },
+    "reducedimension8": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadstac6"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "max8": {
+              "process_id": "max",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels8": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension8"
+        },
+        "dimension": "bands",
+        "target": [
+          "DEM"
+        ]
+      }
+    },
+    "mergecubes7": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes6"
+        },
+        "cube2": {
+          "from_node": "renamelabels8"
+        }
+      }
+    },
+    "applyneighborhood1": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "t_vv": {
+            "from_parameter": "threshold_vv"
+          },
+          "t_vh": {
+            "from_parameter": "threshold_vh"
+          }
+        },
+        "data": {
+          "from_node": "mergecubes7"
+        },
+        "overlap": [
+          {
+            "dimension": "x",
+            "value": 16,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 16,
+            "unit": "px"
+          }
+        ],
+        "process": {
+          "process_graph": {
+            "runudf3": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "t_vv": {
+                    "from_parameter": "threshold_vv"
+                  },
+                  "t_vh": {
+                    "from_parameter": "threshold_vh"
+                  }
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "import logging\nimport sys\nimport numpy as np\nfrom scipy import ndimage as nd\nfrom scipy import stats\nimport xarray\nfrom typing import Dict\n\nsys.path.append(\"scikit\")\nimport sklearn\nfrom sklearn import preprocessing\nimport skimage\nfrom skimage import measure\nfrom skimage import morphology as morph\nfrom skimage import segmentation as seg\n\nlogger = logging.getLogger(\"terraflood\")\nwgs = \"epsg:4326\"\nutm = \"epsg:32631\"\ns1_resolution = 10\n\nnd_pres = 99\nnd_map = -1\n\nl_dl = 0\nl_pw = 1\nl_of = 2\nl_pf = 3\nl_ltf = 4\nl_fv = 5\nl_pff = 6\nl_if = 7\n\nflood_labels = {\n    \"DL\": l_dl,\n    \"PW\": l_pw,\n    \"OF\": l_of,\n    \"PF\": l_pf,\n    \"LTF\": l_ltf,\n    \"FV\": l_fv,\n    \"PFF\": l_pff,\n    \"IF\": l_if\n}\n\n\ndef to_db(image):\n    return 10 * np.log10(image)\n\n\ndef apply_datacube(cube: xarray.DataArray, context: Dict) -> xarray.DataArray:\n    \"\"\" Main function. Input cube should contain an image pair of S1 data. \"\"\"\n\n    cubearray = cube\n    pw_selection = \"LC-risk\"\n    pf_selection = \"risk\"\n    pw_perc = 50\n    ff_inclusion = \"risk-depth\"\n    fv_seeds = \"of\"\n    try:\n        ## get parameters\n        t_vv = context.get(\"t_vv\", None)\n        t_vv = float(t_vv) if t_vv is not None else None\n        t_vh = context.get(\"t_vh\", None)\n        t_vh = float(t_vh) if t_vh is not None else None\n        ratio = context.get(\"ratio\", 1.0)\n        kernel_ws = context.get(\"kernel_ws\", 7)\n        maxdist = context.get(\"maxdist\", 3)\n        t_incvv = context.get(\"t_incvv\", 3)\n        t_incr = context.get(\"t_incr\", 3)\n        mmu_holes = context.get(\"mmu_holes\", 5)\n        mmu = context.get(\"mmu\", 10)\n        logger.info(\"ULOGGING TF: context keys are %s; T_VV = %s, T_VH = %s\", list(context.keys()), t_vv, t_vh)\n        \n        ## get the array\n        cubearray_bounds = [cubearray.x.values[0], cubearray.y.values[0], cubearray.x.values[-1], cubearray.y.values[-1]]\n        data = (np.isnan(cubearray).sum().item() / cubearray.size * 100, cubearray_bounds, cubearray.bands.values)\n        logger.info(\"ULOGGING TF: cubearray (%s): %s\", cubearray.shape, data)\n        # inputarray = cubearray.transpose(\"bands\", \"y\", \"x\") # commented as not used\n        nr, nc = len(cubearray.y.values), len(cubearray.x.values)\n        tag = f\"x{cubearray_bounds[0]}-{cubearray_bounds[2]}_y{cubearray_bounds[1]}-{cubearray_bounds[3]}\" # TODO undo again\n\n        ## shortcut for nan patches\n        first_band = cubearray.bands.values[0]\n        b0_finite_count = np.isfinite(cubearray.sel(bands=[first_band]).values).sum().item()\n        if b0_finite_count == 0:\n            try:\n                all_finite_count = np.isfinite(cubearray).sum(dim=[\"y\", \"x\"]).values\n            except Exception:\n                logger.exception(\"ULOGGING TF: Error calculating finite px per band\")\n                all_finite_count = [1, 2, 3]\n            logger.info(\"ULOGGING TF: all-nan patch for %s, skipping: %s\", first_band, (cubearray_bounds, all_finite_count))\n            result_xarray = xarray.DataArray(\n                data=np.ones((1, nr, nc)) * -99,\n                dims=[\"bands\", \"y\", \"x\"],\n                coords={\"bands\": [\"FloodMap\"], \"x\": cubearray.coords[\"x\"], \"y\": cubearray.coords[\"y\"]},\n            ) # return dummy data\n            return result_xarray\n\n        ## calculate increase & ratio features\n        flood_vv = to_db(cubearray.sel(bands=[\"VV_post\"]).values.squeeze())\n        ref_vv = to_db(cubearray.sel(bands=[\"VV_pre\"]).values.squeeze())\n        flood_vh = to_db(cubearray.sel(bands=[\"VH_post\"]).values.squeeze())\n        ref_vh = to_db(cubearray.sel(bands=[\"VH_pre\"]).values.squeeze())\n        inc_vv = flood_vv - ref_vv\n        inc_r = (flood_vv - flood_vh) - (ref_vv - ref_vh)\n        logger.info(\"ULOGGING TF: SAR bands assigned & additional SAR features calculated\")\n        \n        ## get additional data\n        pw = np.nan_to_num(cubearray.sel(bands=[\"PermanentWater\"]).values.squeeze(), nan=nd_map).astype(np.int8)\n        trees = morph.dilation(np.nan_to_num(cubearray.sel(bands=[\"Trees\"]).values.squeeze(), nan=nd_map), footprint=morph.disk(1)).astype(np.int8)\n        if \"FruitTrees\" in cubearray.bands.values:\n            trees[cubearray.sel(bands=[\"FruitTrees\"]).values.squeeze() == 1] = 1\n        if \"FloodProbability\" in cubearray.bands.values:\n            flood_risk = np.nan_to_num(cubearray.sel(bands=[\"FloodProbability\"]).values.squeeze(), nan=nd_map).astype(np.int8)\n        else:\n            flood_risk = np.ones_like(pw)\n        if \"FloodDepth\" in cubearray.bands.values:\n            flood_depth = np.nan_to_num(cubearray.sel(bands=[\"FloodDepth\"]).values.squeeze(), nan=nd_map)\n        else:\n            raise ValueError(\"FloodDepth band required for ff_inclusion with 'depth' option!\")\n        dem = np.nan_to_num(cubearray.sel(bands=[\"DEM\"]).values.squeeze(), nan=nd_map)\n        nan_mask = (pw == nd_map) | (trees == nd_map) | (flood_risk == nd_map) | (flood_depth == nd_map) | (dem == nd_map)\n        logger.info(\"ULOGGING TF: additional data loaded (%s/%s nodata px)\", np.sum(nan_mask), nan_mask.size)\n\n        # get thresholds\n        if (t_vv is None) or (t_vh is None):\n            t_vv_un = np.unique(cubearray.sel(bands=[\"T_VV_avg\"]).values)\n            t_vv_un = t_vv_un[~np.isnan(t_vv_un)]\n            t_vh_un = np.unique(cubearray.sel(bands=[\"T_VH_avg\"]).values)\n            t_vh_un = t_vh_un[~np.isnan(t_vh_un)]\n            if len(t_vv_un) == 0:\n                logger.warning(\"ULOGGING TF: no valid VV threshold values found, skipping: %s\", cubearray_bounds)\n            if len(t_vh_un) == 0:\n                logger.warning(\"ULOGGING TF: no valid VH threshold values found, skipping: %s\", cubearray_bounds)\n            if (len(t_vv_un) == 0) or (len(t_vh_un) == 0):\n                val = -88 if (len(t_vv_un) == 0) and (len(t_vh_un) == 0) else -87 if (len(t_vv_un) == 0) else -86\n                return xarray.DataArray(\n                    data=np.ones((1, nr, nc)) * val,\n                    dims=[\"bands\", \"y\", \"x\"],\n                    coords={\"bands\": [\"FloodMap\"], \"x\": cubearray.coords[\"x\"], \"y\": cubearray.coords[\"y\"]},\n                ) # return dummy data, different value to easily identify\n            if len(t_vv_un) > 1:\n                logger.warning(\"ULOGGING TF: multiple VV threshold values found, using first: %s\", t_vv_un)\n            if len(t_vh_un) > 1:\n                logger.warning(\"ULOGGING TF: multiple VH threshold values found, using first: %s\", t_vh_un)\n            t_vv = t_vv_un[0]\n            t_vh = t_vh_un[0]\n            logger.info(\"ULOGGING TF: extracted thresholds %.2f (VV) and %.2f (VH) (all values: %s and %s)\", t_vv, t_vh, t_vv_un, t_vh_un)\n                    # data=(t_vv_un, t_vh_un)) # t, band, y, x ?\n        else:\n            logger.info(\"ULOGGING TF: extracted thresholds %.2f (VV) and %.2f (VH) from context\", t_vv, t_vh)\n\n\n        ## apply flood mapping\n        try:\n            # TerraFloodOb\n            tf_ob = apply_terrafloodob(flood_vv, flood_vh, ref_vv, ref_vh, inc_vv, inc_r, trees, pw, flood_risk, \n                                        flood_depth, dem, t_vv, t_vh, t_incvv=t_incvv, t_incr=t_incr, \n                                        ratio=ratio, kernel_ws=kernel_ws, maxdist=maxdist, mmu=mmu, mmu_holes=mmu_holes, pf_selection=pf_selection,\n                                        ff_inclusion=ff_inclusion, pw_selection=pw_selection, pw_perc=pw_perc, fv_seeds=fv_seeds, tag=tag) # TODO undo again\n            # TerraFloodPx\n            tf_px = apply_terrafloodpx(flood_vv, flood_vh, ref_vv, ref_vh, inc_vv, inc_r, trees, pw, flood_risk, \n                                        flood_depth, dem, t_vv, t_vh, t_incvv=t_incvv, t_incr=t_incr, \n                                        mmu_core=mmu, mmu_holes=mmu_holes, pf_selection=pf_selection, ff_inclusion=ff_inclusion,\n                                        pw_selection=pw_selection, pw_perc=pw_perc, fv_seeds=fv_seeds, tag=tag) # TODO undo again\n            # TerraFloodCombo\n            tf_combo = combine_floodmaps(tf_ob, tf_px, pw, trees, roi_extent=None, pf_selection=pf_selection, flood_risk=flood_risk,\n                                            mmu=mmu_holes, pw_perc=pw_perc, date_flood=None, date_ref=None)\n            tf_combo[nan_mask] = nd_map\n            logger.info(\"ULOGGING TF: result flood mapping: %s\", (tf_combo.shape, np.unique(tf_combo)))\n        except Exception:\n            logger.exception(\"ULOGGING TF: Error applying flood mapping functions\")\n            tf_combo = np.ones((nr, nc)) * -1\n\n        result_xarray = xarray.DataArray(\n            np.expand_dims(tf_combo, 0),\n            dims=[\"bands\", \"y\", \"x\"],\n            coords={\"bands\": [\"FloodMap\"], \"x\": cubearray.coords[\"x\"], \"y\": cubearray.coords[\"y\"]},\n        )\n        logger.info(\"ULOGGING TF: result_xarray (%s)\", result_xarray.shape)\n        return result_xarray\n    except Exception:\n        logger.exception(\"ULOGGING TF: Error in UDF\")\n        return xarray.DataArray(\n            data=np.ones((1, cubearray.sizes[\"y\"], cubearray.sizes[\"x\"])) * -99,\n            dims=[\"bands\", \"y\", \"x\"],\n                coords=dict(\n                    bands=[\"FloodMap\"],\n                    x=cubearray.coords[\"x\"], \n                    y=cubearray.coords[\"y\"]\n                )\n        ) # return dummy data\n    \n\ndef apply_terrafloodob(flood_vv, flood_vh, ref_vv, ref_vh, inc_vv, inc_r, trees, pw, flood_risk, flood_depth, dem, t_vv,\n                     t_vh, t_incvv=3, t_incr=3, ratio=1.0, kernel_ws=7, maxdist=3, mmu=10, mmu_holes=5,\n                     pf_selection=\"all\", ff_inclusion=\"all\", pw_selection=\"all\", pw_perc=0.5, fv_seeds=\"all\", tag=\"patch\"):\n    \"\"\"\n    Apply object-based version of TerraFlood algorithm\n    \n    Inputs\n    flood_vv: nd array\n        array of flood VV backscatter values\n    flood_vh: nd array\n        array of flood VH backscatter values\n    ref_vv: nd array\n        array of ref. VV backscatter values\n    ref_vh: nd array\n        array of ref. VH backscatter values\n    inc_vv: nd array\n        array of increase in VV backscatter values\n    inc_r: nd array\n        array of increase in (VV-VH) backscatter values\n    trees: nd array, bool\n        array indicating tree presence\n    pw: nd array, bool\n        array indicating permanent water presence\n    risk_pluv: nd array\n        array indicating pluvial flood susceptibility classes\n    risk_fluv: nd array\n        array indicating fluvial flood susceptibility classes\n    depth_pluv: nd array\n        array indicating pluvial flood depth classes\n    depth_fluv: nd array\n        array indicating fluvial flood depth classes\n    dem: nd array\n        array of elevation values\n    t_vv: float\n        VV threshold value\n    t_vh: float\n        VH threshold value\n    t_incvv: float\n        incVV threshold value\n    t_incr: float\n        incR threshold value\n    ratio: float (default=1.0)\n        ratio for apply_quickseg\n    kernel_window_size: int (default=7)\n        size of Gaussian kernel for apply_quickseg\n    maxdist: float (default=4)\n        cut-off point for apply_quickseg\n    mmu: int\n        minimal mapping unit for core flooding\n    mmu_holes: int\n        minimal mappint unit for holes\n    pf_selection: string\n        how to filter the PF class, one of [\"all\", \"risk\", \"none\"]\n    ff_inclusion: string\n        how to include the FF class, one of [\"all\", \"risk\", \"depth\", \"risk-depth\"]\n    pw_selection: string\n        how to filter the PW class, one of [\"all\", \"LC\", \"LC-risk\"]\n    pw_perc: int\n        percentage value [0-100] used for PW/PF filtering\n    fv_seeds: list\n        list of flood classes to consider as seeds for FV region growing\n    Outputs:\n    floodmap: nd array\n        TerraFlood flood map (classes defined on L35-42)\n    \"\"\"\n    # No flood mapping if purely NaNs\n    if np.min([np.sum(~np.isnan(b)) for b in [ref_vh, ref_vv, flood_vh, flood_vv]]) == 0:\n        return np.ones(flood_vv.shape) * nd_map\n\n    # Segmentation\n    seg_labels = apply_quickseg(np.transpose(np.array([ref_vh, ref_vv, flood_vh, flood_vv]), (1, 2, 0)).copy(),\n                                ratio=ratio, maxdist=maxdist, kernel_window_size=kernel_ws)\n\n    # Removal single-pixel objects\n    labels, sizes = np.unique(seg_labels, return_counts=True)  # pyright: ignore[reportCallIssue, reportArgumentType]\n    nr, nc = seg_labels.shape\n    singular_labels = labels[sizes == 1] # 1-px objects\n    diff_hor = np.sum(abs(np.diff(np.array([ref_vh, ref_vv, flood_vh, flood_vv]), axis=1)), axis=0) # horizontal differences, diff[i] = a[i+1] - a[i]\n    diff_ver = np.sum(abs(np.diff(np.array([ref_vh, ref_vv, flood_vh, flood_vv]), axis=2)), axis=0) # vertical differences\n    diff_all = np.array([np.concatenate((np.ones((1, nc)) * 1e6, diff_hor), axis=0), # diff to left, add 99-column padding for missing first column\n                         np.concatenate((diff_hor, np.ones((1, nc)) * 1e6), axis=0), # diff to right, add 99-column padding for missing last column\n                         np.concatenate((np.ones((nr, 1)) * 1e6, diff_ver), axis=1), # diff to above, add 99-row padding for missing first row\n                         np.concatenate((diff_ver, np.ones((nr, 1)) * 1e6), axis=1)]) # diff to below, add 99-row padding for missing last row\n    most_similar = np.argmin(diff_all, axis=0) # index of most similar pixel (left, right, above, below)\n    ind_neigh = np.array([[-1, 0], [1, 0], [0, -1], [0, 1]])\n    while len(singular_labels) > 0:\n        singular_r, singular_c = np.where(np.isin(seg_labels, singular_labels))\n        for r, c in zip(singular_r, singular_c):\n            seg_labels[r, c] = seg_labels[r + ind_neigh[most_similar[r, c], 0], c + ind_neigh[most_similar[r, c], 1]] #type: ignore\n        labels, sizes = np.unique(seg_labels, return_counts=True)  # pyright: ignore[reportCallIssue, reportArgumentType]\n        singular_labels = labels[sizes == 1]\n        del singular_r, singular_c\n    del diff_hor, diff_ver, diff_all, most_similar, ind_neigh, singular_labels\n\n    # Extract features\n    seg_labels = measure.label(seg_labels, connectivity=1) - 1  # pyright: ignore[reportOperatorIssue]\n    labels = np.unique(seg_labels)\n    ref_vh_ob_list = nd.labeled_comprehension(ref_vh, seg_labels, labels, np.mean, float, -99)\n    ref_vh_ob = ref_vh_ob_list[seg_labels]\n    ref_vv_ob_list = nd.labeled_comprehension(ref_vv, seg_labels, labels, np.mean, float, -99)\n    ref_vv_ob = ref_vv_ob_list[seg_labels]\n    flood_vh_ob_list = nd.labeled_comprehension(flood_vh, seg_labels, labels, np.mean, float, -99)\n    flood_vh_ob = flood_vh_ob_list[seg_labels]\n    flood_vv_ob_list = nd.labeled_comprehension(flood_vv, seg_labels, labels, np.mean, float, -99)\n    flood_vv_ob = flood_vv_ob_list[seg_labels]\n    del seg_labels, ref_vh_ob_list, ref_vv_ob_list, flood_vh_ob_list, flood_vv_ob_list\n\n    # Thresholding\n    pw_px = (flood_vv < t_vv) & (flood_vh < t_vh) & (ref_vv < t_vv) & (ref_vh < t_vh)\n    flood_px = (flood_vv < t_vv) & (flood_vh < t_vh) & (pw_px == 0)\n    pw_ob = (flood_vv_ob < t_vv) & (flood_vh_ob < t_vh) & (ref_vv_ob < t_vv) & (ref_vh_ob < t_vh)\n    flood_ob = (flood_vv_ob < t_vv) & (flood_vh_ob < t_vh) & (pw_ob == 0)\n    pw_combo = combine_footprints(pw_px, pw_ob)\n    flood_combo = combine_footprints(flood_px, flood_ob)\n    # inspect(message=\"ULOGGING TFob: thresholding => {} PW, {} OF pixels for {}\".format(np.sum(pw_combo), np.sum(flood_combo), tag))\n    floodmap = np.zeros(pw_combo.shape, dtype=\"int\")\n    floodmap[flood_combo] = l_of\n    floodmap[pw_combo] = l_pw\n    # inspect(message=\"ULOGGING TFob: thresholding combined => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n    del pw_combo, flood_combo\n\n    # Remove unreliable PW objects\n    # inspect(message=\"{} - Removing unreliable PW areas...\".format(datetime.datetime.now()))\n    if pw_selection == \"LC\": # remove PW objects with < pw_perc % px with LC == pw\n        pw_objects = measure.label(floodmap == l_pw, background=0)\n        pw_props = measure.regionprops(pw_objects, pw == 1)\n        pw_labels = np.array([el[\"label\"] for el in pw_props])\n        pw_water = np.array([el[\"mean_intensity\"] for el in pw_props]) * 100  # % of pixels in region with LC == pw\n        floodmap[np.isin(pw_objects, pw_labels[(pw_water < pw_perc)])] = l_dl\n        del pw_objects, pw_props, pw_labels, pw_water\n    elif pw_selection == \"LC-risk\": # update PW objects with < pw_perc % px with LC == pw < pw_perc % px with and risk > 0 to DL, and those with >= pw_perc % px with risk > 0 to LTF\n        pw_objects = measure.label(floodmap == l_pw, background=0)\n        pw_props = measure.regionprops(pw_objects, pw == 1)  # intensity = (pw == 1)\n        pw_labels = np.array([el[\"label\"] for el in pw_props])\n        pw_water = np.array([el[\"mean_intensity\"] for el in pw_props]) * 100  # % of pixels in region with LC == pw\n        pw_props = measure.regionprops(pw_objects, flood_risk > 0)  # intensity = (max of risk_pluv and risk_fluv) > 0\n        pw_risk = np.array([el[\"mean_intensity\"] for el in pw_props]) * 100  # % of pixels in region with risk > 0\n        floodmap[np.isin(pw_objects, pw_labels[(pw_water < pw_perc) & (pw_risk < pw_perc)])] = l_dl\n        floodmap[np.isin(pw_objects, pw_labels[(pw_water < pw_perc) & (pw_risk >= pw_perc)])] = l_ltf\n        del pw_objects, pw_props, pw_labels, pw_water, pw_risk  # , pw_trees\n    elif pw_selection == \"risk\": # Keep all detected LC=PW pixels, remove PW objects with < pw_perc % px with risk > 0, refactor others to LTF\n        pw_objects = measure.label((floodmap == l_pw) & (pw != 1), background=0) # Keep all detected PW pixels => exlude from objects\n        pw_props = measure.regionprops(pw_objects, flood_risk > 0)  # intensity = (max of risk_pluv and risk_fluv) > 0\n        pw_risk = np.array([el[\"mean_intensity\"] for el in pw_props]) * 100  # % of pixels in region with risk > 0\n        pw_labels = np.array([el[\"label\"] for el in pw_props])\n        floodmap[(pw != 1) & np.isin(pw_objects, pw_labels[pw_risk < pw_perc])] = l_dl\n        floodmap[(pw != 1) & np.isin(pw_objects, pw_labels[pw_risk >= pw_perc])] = l_ltf\n    # inspect(message=\"ULOGGING TFob: PW filtering => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    # Indicate significantly large pixel-based objects\n    flood_onlypx = (floodmap == 0) & (flood_px != 0)\n    flood_px_ids_array, _ = measure.label(flood_onlypx, background=0, connectivity=2, return_num=True)  # pyright: ignore[reportGeneralTypeIssues]\n    flood_px_props = measure.regionprops(flood_px_ids_array)\n    flood_px_ids_list = np.array([el[\"label\"] for el in flood_px_props])\n    flood_px_sizes = np.array([el[\"area\"] for el in flood_px_props])\n    floodmap[(floodmap == 0) & np.isin(flood_px_ids_array, flood_px_ids_list[flood_px_sizes > mmu])] = l_pf\n    del flood_onlypx, flood_px_ids_array, flood_px_props, flood_px_ids_list, flood_px_sizes\n    # inspect(message=\"ULOGGING TFob: inclusion large objects => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    # Filter PF objects\n    if pf_selection == \"none\": # remove all PF pixels\n        floodmap[floodmap == l_pf] = l_dl\n    elif pf_selection == \"risk\": # remove PF objects with < pw_perc % px with risk > 0\n        pf_objects = measure.label(floodmap == l_pf, background=0)\n        pf_props = measure.regionprops(pf_objects, flood_risk > 0)  # intensity = (max of risk_pluv and risk_fluv) > 0\n        pf_labels = np.array([el[\"label\"] for el in pf_props])\n        pf_risk = np.array([el[\"mean_intensity\"] for el in pf_props]) * 100  # % of pixels in region with risk > 0\n        floodmap[np.isin(pf_objects, pf_labels[pf_risk < pw_perc])] = l_dl\n        del pf_objects, pf_props, pf_labels, pf_risk\n    # inspect(message=\"ULOGGING TFob: PF filtering => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    #  RG into FV areas\n    if fv_seeds == \"all\":\n        seeds = [l_of, l_pf, l_pw, l_ltf, l_fv]\n    elif fv_seeds == \"of\":\n        seeds = [l_of, l_fv]\n    else:\n        seeds = []\n    floodmap = rg(floodmap, seeds, l_fv, (inc_vv > t_incvv) & (inc_r > t_incr))\n    # inspect(message=\"ULOGGING TFob: FV inclusion => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    #  RG into FF\n    if \"depth\" in ff_inclusion:\n        floodmap = rg_ff(floodmap, trees, flood_risk, flood_depth, [l_of], ff_inclusion=ff_inclusion, dem=dem)\n    else:\n        floodmap = rg_ff(floodmap, trees, flood_risk, flood_depth, [l_of], ff_inclusion=ff_inclusion)\n    # inspect(message=\"ULOGGING TFob: FF inclusion => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    # Clean up\n    # Remove small objects\n    floodmap = remove_smallobjects(floodmap, [l_of, l_pw, l_fv, l_ltf, l_pf], mmu=mmu_holes)\n    # inspect(message=\"ULOGGING TFob: clean small => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n    # Fill holes\n    floodmap = fill_holes(floodmap, flood_vv, flood_vh, ref_vv, ref_vh, t_vv, t_vh, [l_dl, l_if], mmu=mmu_holes)\n    # inspect(message=\"ULOGGING TFob: clean holes => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    # Indicate forested areas where flood state is unsure\n    # inspect(message=\"{} - Indication of forested, unsure areas...\".format(datetime.datetime.now()))\n    floodmap[(floodmap == 0) & (trees == 1)] = l_if\n\n    # Mask NoData areas\n    floodmap[(np.isnan(flood_vv)) | (np.isnan(ref_vv)) | (trees == nd_pres)] = nd_map\n\n    # Return output\n    return floodmap\n\n\ndef apply_terrafloodpx(flood_vv, flood_vh, ref_vv, ref_vh, inc_vv, inc_r, trees, pw, flood_risk, flood_depth, dem, t_vv,\n                       t_vh, t_incvv=3, t_incr=3, mmu_core=10, mmu_holes=5, pf_selection=\"all\", ff_inclusion=\"all\",\n                       pw_selection=\"all\", pw_perc=50, fv_seeds=\"all\", tag=\"patch\"):\n    \"\"\"\n    Apply pixel-based version of TerraFlood algorithm\n    \n    Inputs\n    flood_vv: nd array\n        array of flood VV backscatter values\n    flood_vh: nd array\n        array of flood VH backscatter values\n    ref_vv: nd array\n        array of ref. VV backscatter values\n    ref_vh: nd array\n        array of ref. VH backscatter values\n    inc_vv: nd array\n        array of increase in VV backscatter values\n    inc_r: nd array\n        array of increase in (VV-VH) backscatter values\n    trees: nd array, bool\n        array indicating tree presence\n    pw: nd array, bool\n        array indicating permanent water presence\n    flood_risk: nd array\n        array indicating flood susceptibility classes\n    flood_depth: nd array\n        array indicating flood depth classes\n    dem: nd array\n        array of elevation values\n    t_vv: float\n        VV threshold value\n    t_vh: float\n        VH threshold value\n    t_incvv: float\n        incVV threshold value\n    t_incr: float\n        incR threshold value\n    mmu_core: int\n        minimal mapping unit for core flooding\n    mmu_holes: int\n        minimal mappint unit for holes\n    pf_selection: string\n        how to filter the PF class, one of [\"all\", \"risk\", \"none\"]\n    ff_inclusion: string\n        how to include the FF class, one of [\"all\", \"risk\", \"depth\", \"risk-depth\"]\n    pw_selection: string\n        how to filter the PW class, one of [\"all\", \"LC\", \"LC-risk\"]\n    pw_perc: int\n        percentage value [0-100] used for PW/PF filtering\n    fv_seeds: list\n        list of flood classes to consider as seeds for FV region growing\n    Outputs:\n    floodmap: nd array\n        TerraFlood flood map (classes defined on L35-42)\n    \"\"\"\n    # No flood mapping if purely NaNs\n    if np.min([np.sum(~np.isnan(b)) for b in [ref_vh, ref_vv, flood_vh, flood_vv]]) == 0:\n        return np.ones(flood_vv.shape) * nd_map\n\n    # Single band thresholding\n    pwmap_vv = (flood_vv < t_vv) & (ref_vv < t_vv)\n    pwmap_vh = (flood_vh < t_vh) & (ref_vh < t_vh)\n    floodmap_vv = (flood_vv < t_vv) & (pwmap_vv == 0)\n    floodmap_vh = (flood_vh < t_vh) & (pwmap_vh == 0)\n    # inspect(message=\"ULOGGING TFpx: thresholding => {} PW VV, {} PW VH, {} OF VV, {} OF VH pixels for {}\".format(*[np.sum(arr) for arr in [pwmap_vv, pwmap_vh, floodmap_vv, floodmap_vh]] + [tag]))\n\n    # Combine VV and VH maps\n    # Get core\n    pwmap_combo = apply_mmu(pwmap_vv & pwmap_vh, mmu_core)\n    floodmap_combo = apply_mmu(floodmap_vv & floodmap_vh, mmu_core)\n    # RG from core for OF\n    floodmap_vv_kind = (flood_vv < t_vv + 1) & (pwmap_vv == 0)\n    floodmap_vh_kind = (flood_vh < t_vh + 1) & (pwmap_vh == 0)\n    floodmap_combo = rg(floodmap_combo, [1], 1, (floodmap_vv & floodmap_vh_kind) | (floodmap_vv_kind & floodmap_vh),\n                        footprint=morph.rectangle(3, 3))\n\n    # Combine PW and OF\n    floodmap = np.zeros(pwmap_combo.shape, dtype=\"int\")\n    floodmap[floodmap_combo] = l_of\n    floodmap[pwmap_combo] = l_pw\n    del pwmap_combo, floodmap_combo\n    # inspect(message=\"ULOGGING TFpx: thresholding combined => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    # Remove unreliable PW objects\n    if pw_selection == \"LC\":\n        pw_objects = measure.label(floodmap == l_pw, background=0)\n        pw_props = measure.regionprops(pw_objects, pw == 1)\n        pw_labels = np.array([el[\"label\"] for el in pw_props])\n        pw_water = np.array([el[\"mean_intensity\"] for el in pw_props]) * 100  # % of pixels in region with LC == pw\n        floodmap[np.isin(pw_objects, pw_labels[(pw_water < pw_perc)])] = l_dl\n        del pw_objects, pw_props, pw_labels, pw_water\n    elif pw_selection == \"LC-risk\":\n        pw_objects = measure.label(floodmap == l_pw, background=0)\n        pw_props = measure.regionprops(pw_objects, pw == 1)\n        pw_labels = np.array([el[\"label\"] for el in pw_props])\n        pw_water = np.array([el[\"mean_intensity\"] for el in pw_props]) * 100  # % of pixels in region with LC == pw\n        pw_props = measure.regionprops(pw_objects, flood_risk > 0)  # intensity = (max of risk_pluv and risk_fluv) > 0\n        pw_risk = np.array([el[\"mean_intensity\"] for el in pw_props]) * 100  # % of pixels in region with risk > 0\n        floodmap[np.isin(pw_objects, pw_labels[(pw_water < pw_perc) & (pw_risk < pw_perc)])] = l_dl\n        floodmap[np.isin(pw_objects, pw_labels[(pw_water < pw_perc) & (pw_risk >= pw_perc)])] = l_ltf\n        del pw_objects, pw_props, pw_labels, pw_water, pw_risk  # , pw_trees\n    elif pw_selection == \"risk\": # Keep all detected PW pixels\n        pw_objects = measure.label((floodmap == l_pw) & (pw != 1), background=0) # Keep all detected PW pixels => exlude from objects\n        # pw_props = measure.regionprops(pw_objects, pw == 1)\n        # pw_water = np.array([el[\"mean_intensity\"] for el in pw_props]) * 100  # % of pixels in region with LC == pw\n        pw_props = measure.regionprops(pw_objects, flood_risk > 0)  # intensity = (max of risk_pluv and risk_fluv) > 0\n        pw_risk = np.array([el[\"mean_intensity\"] for el in pw_props]) * 100  # % of pixels in region with risk > 0\n        pw_labels = np.array([el[\"label\"] for el in pw_props])\n        floodmap[(pw != 1) & np.isin(pw_objects, pw_labels[pw_risk < pw_perc])] = l_dl\n        floodmap[(pw != 1) & np.isin(pw_objects, pw_labels[pw_risk >= pw_perc])] = l_ltf\n    # inspect(message=\"ULOGGING TFpx: PW filtering => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    # Region grow into regions that are small or satisfy kind definition\n    seed_labels = [l_of, l_pw, l_pf]\n    grow_criterium = ((flood_vv < t_vv + 1) & (flood_vh < t_vh)) | ((flood_vv < t_vv) & (flood_vh < t_vh + 1))\n    floodmap = rg(floodmap, seed_labels, l_pf, grow_criterium=grow_criterium)\n    del grow_criterium\n    # inspect(message=\"ULOGGING TFpx: kind growing => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    # Filter PF objects\n    if pf_selection == \"none\": # remove all PF pixels\n        floodmap[floodmap == l_pf] = l_dl\n    elif pf_selection == \"risk\": # remove PF objects with < pw_perc % px with risk > 0\n        pf_objects = measure.label(floodmap == l_pf, background=0)\n        pf_props = measure.regionprops(pf_objects, flood_risk > 0)  # intensity = (max of risk_pluv and risk_fluv) > 0\n        pf_labels = np.array([el[\"label\"] for el in pf_props])\n        pf_risk = np.array([el[\"mean_intensity\"] for el in pf_props]) * 100  # % of pixels in region with risk > 0\n        floodmap[np.isin(pf_objects, pf_labels[pf_risk < pw_perc])] = l_dl\n        del pf_objects, pf_props, pf_labels, pf_risk\n    # inspect(message=\"ULOGGING TFpx: PF filtering => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    #  RG into FV\n    if fv_seeds == \"all\":\n        seeds = [l_of, l_pf, l_pw, l_fv]\n    elif fv_seeds == \"of\":\n        seeds = [l_of, l_fv]\n    else:\n        seeds = []\n    floodmap = rg(floodmap, seeds, l_fv, (inc_vv > t_incvv) & (inc_r > t_incr))\n    # inspect(message=\"ULOGGING TFpx: FV inclusion => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    #  RG into FF\n    if \"depth\" in ff_inclusion:\n        floodmap = rg_ff(floodmap, trees, flood_risk, flood_depth, [l_of], ff_inclusion=ff_inclusion, dem=dem)\n    else:\n        floodmap = rg_ff(floodmap, trees, flood_risk, flood_depth, [l_of], ff_inclusion=ff_inclusion)\n    # inspect(message=\"ULOGGING TFpx: FF inclusion => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    # Clean up\n    # Remove small objects (pw, of, fv, pf)\n    floodmap = remove_smallobjects(floodmap, [l_of, l_pw, l_fv, l_ltf, l_pf], mmu=mmu_holes)\n    # inspect(message=\"ULOGGING TFpx: clean small => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n    # Final closing to refine edges\n    floodmap_old = np.copy(floodmap)\n    for l_class in [l_pw, l_of, l_pf, l_fv]:  # order here determines priority!\n        floodmap_class = morph.binary_closing(floodmap_old == l_class, footprint=morph.disk(1))\n        floodmap[(floodmap == 0) & (floodmap_class == 1)] = l_class\n    del floodmap_old\n    # inspect(message=\"ULOGGING TFpx: clean edges => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n    # Fill holes\n    floodmap = fill_holes(floodmap, flood_vv, flood_vh, ref_vv, ref_vh, t_vv, t_vh, class_labels_holes=[l_dl, l_if], mmu=mmu_holes)\n    # inspect(message=\"ULOGGING TFpx: clean holes => {} PW, {} OF, {} PF, {} LTF, {} FV, {} FF, {} DL pixels for {}\".format(*[np.sum(floodmap == l) for l in [l_pw, l_of, l_pf, l_ltf, l_fv, l_pff, l_dl]] + [tag]))\n\n    # Indicate forested areas where floodmap state is unknown\n    floodmap[(floodmap == 0) & (trees == 1)] = l_if\n\n    # Mask NoData areas\n    floodmap[(np.isnan(flood_vv)) | (np.isnan(ref_vv)) | (trees == nd_pres)] = nd_map\n\n    # Return output\n    return floodmap\n\n\ndef combine_floodmaps(floodmap1, floodmap2, pw, trees, roi_extent=None, pf_selection=\"all\", flood_risk=None, mmu=5, pw_perc=50, \n    date_flood=None, date_ref=None, dir_floodmaps=None):\n    \"\"\"\n    Combine pixel and object based TerraFlood maps\n    \n    Inputs\n    floodmap1: nd array\n        first array of flood classes\n    floodmap2: nd array\n        second array of flood classes\n    pw: nd array, bool\n        array indicating permanent water presence\n    trees: nd array, bool\n        array indicating tree presence\n    pf_selection: string\n        how to filter PF class, one of [\"all\", \"risk\", \"none\"]\n    risk_pluv: nd array\n        array indicating pluvial flood susceptibility classes\n    risk_fluv: nd array\n        array indicating fluvial flood susceptibility classes\n    mmu: int\n        minimal mapping unit for core flooding\n    pw_perc: int\n        percentage value [0-100] to filter PF class\n    Outputs:\n    floodmap: nd array\n        TerraFlood flood map (classes defined on L35-42)\n    \"\"\"\n    flood_footprint = combine_footprints(np.isin(floodmap1, [l_pw, l_of, l_ltf, l_pf, l_fv]),\n                                         np.isin(floodmap2, [l_pw, l_of, l_ltf, l_pf, l_fv]), mmu_core=mmu)  # select union + all patches overlapping union\n    floodmap_combo = np.zeros(flood_footprint.shape)\n    floodmap_combo[flood_footprint & (floodmap1 == l_pw) & (floodmap2 == l_pw)] = l_pw\n    floodmap_combo[flood_footprint & (floodmap1 == l_of) & (floodmap2 == l_of)] = l_of\n    floodmap_combo[flood_footprint & (floodmap1 == l_fv) & (floodmap2 == l_fv)] = l_fv\n    floodmap_combo[flood_footprint & (floodmap1 == l_pf) & (floodmap2 == l_pf)] = l_pf\n    floodmap_combo[flood_footprint & (floodmap1 == l_ltf) & (floodmap2 == l_ltf)] = l_ltf\n\n    floodmap_combo[flood_footprint & (((floodmap1 == l_pw) & (floodmap2 == l_of)) |\n                                      ((floodmap1 == l_of) & (floodmap2 == l_pw)))] = l_pw\n    floodmap_combo[flood_footprint & (((floodmap1 == l_pw) & (floodmap2 == l_ltf)) |\n                                      ((floodmap1 == l_ltf) & (floodmap2 == l_pw)))] = l_pw\n    floodmap_combo[flood_footprint & (((floodmap1 == l_pw) & (floodmap2 == l_fv)) |\n                                      ((floodmap1 == l_fv) & (floodmap2 == l_pw)))] = l_pw\n    floodmap_combo[flood_footprint & (((floodmap1 == l_pw) & (floodmap2 == l_pf)) |\n                                      ((floodmap1 == l_pf) & (floodmap2 == l_pw)))] = l_pf\n    floodmap_combo[flood_footprint & (((floodmap1 == l_pw) & np.isin(floodmap2, [l_dl, l_pff, l_if])) |\n                                      (np.isin(floodmap1, [l_dl, l_pff, l_if]) & (floodmap2 == l_pw)))] = l_pw\n\n    floodmap_combo[flood_footprint & (((floodmap1 == l_of) & (floodmap2 == l_ltf)) |\n                                      ((floodmap1 == l_ltf) & (floodmap2 == l_of)))] = l_of\n    floodmap_combo[flood_footprint & (((floodmap1 == l_of) & (floodmap2 == l_fv)) |\n                                      ((floodmap1 == l_fv) & (floodmap2 == l_of)))] = l_pf\n    floodmap_combo[flood_footprint & (((floodmap1 == l_of) & (floodmap2 == l_pf)) |\n                                      ((floodmap1 == l_pf) & (floodmap2 == l_of)))] = l_pf\n    floodmap_combo[flood_footprint & (((floodmap1 == l_of) & np.isin(floodmap2, [l_dl, l_pff, l_if])) |\n                                      (np.isin(floodmap1, [l_dl, l_pff, l_if]) & (floodmap2 == l_of)))] = l_pf\n\n    floodmap_combo[flood_footprint & (((floodmap1 == l_ltf) & (floodmap2 == l_fv)) |\n                                      ((floodmap1 == l_fv) & (floodmap2 == l_ltf)))] = l_pf\n    floodmap_combo[flood_footprint & (((floodmap1 == l_ltf) & (floodmap2 == l_pf)) |\n                                      ((floodmap1 == l_pf) & (floodmap2 == l_ltf)))] = l_pf\n    floodmap_combo[flood_footprint & (((floodmap1 == l_ltf) & np.isin(floodmap2, [l_dl, l_pff, l_if])) |\n                                      (np.isin(floodmap1, [l_dl, l_pff, l_if]) & (floodmap2 == l_ltf)))] = l_pf\n\n    floodmap_combo[flood_footprint & (((floodmap1 == l_fv) & (floodmap2 == l_pf)) |\n                                      ((floodmap1 == l_pf) & (floodmap2 == l_fv)))] = l_pf\n    floodmap_combo[flood_footprint & (((floodmap1 == l_fv) & np.isin(floodmap2, [l_dl, l_pff, l_if])) |\n                                      (np.isin(floodmap1, [l_dl, l_pff, l_if]) & (floodmap2 == l_fv)))] = l_fv\n\n    floodmap_combo[flood_footprint & (((floodmap1 == l_pf) & np.isin(floodmap2, [l_dl, l_pff, l_if])) |\n                                      (np.isin(floodmap1, [l_dl, l_pff, l_if]) & (floodmap2 == l_pf)))] = l_pf\n\n    floodmap_combo[(floodmap1 == l_pff) & (floodmap2 == l_pff)] = l_pff\n\n    floodmap_combo[~flood_footprint & (np.isin(floodmap1, [l_pw, l_of, l_ltf, l_fv, l_pf]) |\n                                       np.isin(floodmap2, [l_pw, l_of, l_ltf, l_fv, l_pf]))] = l_pf\n                                       \n    # Filter LTF objects # TODO disabled as scene-based\n    # floodmap_combo = refine_ltf(floodmap_combo, date_flood, date_ref, dir_floodmaps, roi_extent)\n\n    # Filter PF objects\n    if pf_selection == \"none\": # remove all PF pixels\n        floodmap_combo[floodmap_combo == l_pf] = l_dl\n    elif pf_selection == \"risk\": # remove PF objects with < pw_perc % px with risk > 0, refactor others to PW based on pw_perc\n        if flood_risk is None:\n            raise ValueError(\"flood_risk input is required when pf_selection is set to 'risk'\")\n        pf_objects = measure.label(floodmap_combo == l_pf, background=0)\n        pf_props = measure.regionprops(pf_objects, flood_risk > 0)  # intensity = (max of risk_pluv and risk_fluv) > 0\n        pf_labels = np.array([el[\"label\"] for el in pf_props])\n        pf_risk = np.array([el[\"mean_intensity\"] for el in pf_props]) * 100  # % of pixels in region with risk > 0\n        pf_props = measure.regionprops(pf_objects, pw == 1)  # intensity = pw == 1\n        pf_pw = np.array([el[\"mean_intensity\"] for el in pf_props]) * 100  # % of pixels in region with pw == 1\n        floodmap_combo[np.isin(pf_objects, pf_labels[pf_risk < pw_perc])] = l_dl\n        floodmap_combo[np.isin(pf_objects, pf_labels[pf_pw >= pw_perc])] = l_pw\n        del pf_objects, pf_props, pf_labels, pf_risk\n\n    # Remove isolated FV objects\n    flood_footprint = np.isin(floodmap_combo, [l_of])\n    flood_footprint_dilated = morph.binary_dilation(flood_footprint == 1, footprint=morph.disk(1))\n    fv_objects = measure.label(floodmap_combo == l_fv, background=0)\n    fv_props = measure.regionprops(fv_objects, flood_footprint_dilated)  # intensity = flood footprint\n    fv_labels = np.array([el[\"label\"] for el in fv_props])\n    fv_footprint = np.array([el[\"mean_intensity\"] for el in fv_props]) * 100  # % of pixels in region within dilated footprint\n    floodmap_combo[np.isin(fv_objects, fv_labels[fv_footprint == 0])] = l_dl\n    # inspect(message=\"Removed {} isolated FV objects\".format(np.sum(np.isin(fv_objects, fv_labels[fv_footprint == 0]))))\n    \n    # Remove isolated FF objects\n    flood_footprint = apply_mmu(np.isin(floodmap_combo, [l_of]), mmu=mmu, background=0, connectivity=2)  # mmu parameter set to 5\n    flood_footprint_dilated = morph.binary_dilation(flood_footprint == 1, footprint=morph.disk(1))\n    ff_objects = measure.label(floodmap_combo == l_pff, background=0)\n    ff_props = measure.regionprops(ff_objects, flood_footprint_dilated)  # intensity = flood footprint\n    ff_labels = np.array([el[\"label\"] for el in ff_props])\n    ff_footprint = np.array([el[\"mean_intensity\"] for el in ff_props]) * 100  # % of pixels in region within dilated footprint\n    floodmap_combo[np.isin(ff_objects, ff_labels[ff_footprint == 0])] = l_dl\n    # inspect(message=\"Removed {} isolated FF objects\".format(np.sum(np.isin(ff_objects, ff_labels[ff_footprint == 0]))))\n\n    # Clean up\n    floodmap_combo = remove_smallobjects(floodmap_combo, [l_pw, l_of, l_fv, l_ltf, l_pf], mmu=mmu)\n\n    # Indicate forested areas where floodmap state is unsure\n    floodmap_combo[(floodmap_combo == l_dl) & (trees == 1)] = l_if\n    \n    # Mask NoData areas\n    floodmap_combo[(floodmap1 == nd_map) | (floodmap2 == nd_map)] = nd_map\n\n    # Override all PF pixels that are PW according to LC to PW\n    floodmap_combo[(pw == 1) & (floodmap_combo == l_pf)] = l_pw\n\n    return floodmap_combo\n\n\n# def refine_ltf(floodmap, date_flood, date_ref, dir_floodmaps, roi_extent): # TODO link to STAC archive\n#     for par_name, par_value in zip([\"date_flood\", \"date_ref\", \"dir_floodmaps\"],\n#                                    [date_flood, date_ref, dir_floodmaps]):\n#         if par_value is None:\n#             inspect(message=f\"Warning! '{par_name}' not specified, LTF class remains unrefined.\")\n#             return floodmap\n#     if date_flood.year != date_ref.year:\n#         prev_maps = glob.glob(os.path.join(dir_floodmaps, str(date_flood.year), \"*_TerraFloodMap.tif\")) + \\\n#                         glob.glob(os.path.join(dir_floodmaps, str(date_ref.year), \"*_TerraFloodMap.tif\"))\n#     else:\n#         prev_maps = glob.glob(os.path.join(dir_floodmaps, str(date_flood.year), \"*_TerraFloodMap.tif\"))\n#     prev_maps_dates = [datetime.datetime.strptime(os.path.basename(el)[os.path.basename(el).index(\"_2\")+1:os.path.basename(el).index(\"_2\")+14], \"%Y%m%d-%H%M\") for el in prev_maps]\n#     prev_maps = [fname for fname, date in zip(prev_maps, prev_maps_dates) if (date < date_flood) & (date >= date_flood - datetime.timedelta(days=18))]\n#     if len(prev_maps) == 0:\n#         inspect(message=\"Warning! No previous maps found, LTF class remains unrefined.\")\n#         return floodmap\n#     prev_maps.sort()\n#     prev_maps_dates = [datetime.datetime.strptime(os.path.basename(el)[6:19], \"%Y%m%d-%H%M\") for el in prev_maps]\n#     prev_map_fname = prev_maps[np.argmin([abs(el - date_ref) for el in prev_maps_dates])]  # take map of ref. date (altenative: take most recent previous map) \n#     with rasterio.open(prev_map_fname) as src:\n#         w = windows.from_bounds(*roi_extent, src.transform)\n#         prev_map = src.read(window=w).squeeze()\n#     floodmap[(floodmap == l_ltf) & ~np.isin(prev_map, [l_of, l_pf, l_ltf])] = l_pf # reclass as DL or PF?\n#     return floodmap\n\n\ndef rg(floodmap, seed_labels, target_label, grow_criterium, footprint=morph.disk(1)):\n    \"\"\"\n    Apply region growing\n    \n    Inputs:\n    floodmap: nd array\n        array of discrete flood classes\n    seed_labels: list\n        list of flood class values to consider as seeds\n    target_label: int\n        flood class value given to grown pixels\n    grow_criterium: nd array, bool\n        array indicating which pixels can be considered for RG\n    footprint: nd array, bool\n         moving window indicating which pixels to select as neighbour seeds\n    Outputs:\n    floodmap: nd array\n        updated flood map\n    \"\"\"\n    num_changes = 10\n    num_changes_total = 0\n    its = 0\n    while num_changes > 0:\n        its += 1\n        floodmap_old = np.copy(floodmap)\n        neighbours = morph.binary_dilation(np.isin(floodmap, seed_labels), footprint=footprint) & (floodmap == 0)\n        floodmap[neighbours & grow_criterium] = target_label\n        num_changes = np.sum(floodmap != floodmap_old)\n        num_changes_total += num_changes\n    # inspect(message=\"{} - Changed state of {} pixels over {} iterations\".format(datetime.datetime.now(), num_changes_total, its))\n    return floodmap\n\n\ndef rg_ff(floodmap, trees, flood_risk, flood_depth, seed_labels, ff_inclusion=\"risk-depth\", dem=None):\n    \"\"\"\n    Apply region growing to indicate probably flooded forests\n    \n    Inputs\n    floodmap: nd array\n        array of discrete flood classes\n    trees: nd array, bool\n        array indicating tree presence\n    flood_risk: nd array\n        array indicating flood susceptibility classes\n    flood_depth: nd array\n        array indicating flood depth classes\n    seed_labels: list\n        list of flood class values to consider as seeds\n    ff_inclusion: string\n        string indicating which forest pixels to include; should equal \"all\", \"risk\", \"depth\" or \"risk-depth\" (default)\n    dem: nd array\n        array of elevation values\n    Outputs:\n    floodmap: nd array\n        updated flood map\n    \"\"\"\n    if ff_inclusion == \"all\":  # label all forests with flood risk > 0 and neighbouring flood\n        trees_with_risk = morph.binary_dilation(trees == 1, footprint=morph.rectangle(3, 3)) & (flood_risk > 0)\n        trees_label = morph.label(trees_with_risk, connectivity=1)\n        neighbouring_trees_with_risk = trees_label[\n            trees_with_risk &\n            morph.binary_dilation(np.isin(floodmap, seed_labels), footprint=morph.disk(1)) &\n            (floodmap == 0)]\n        floodmap[np.isin(trees_label, neighbouring_trees_with_risk) & (floodmap == 0)] = l_pff\n    elif ff_inclusion == \"risk\":  # only grow into forests that have risk equal to that of seed object\n        seed_objects = measure.label(np.isin(floodmap, seed_labels), background=0)  # label seed regions\n        s_objects_label = np.unique(seed_objects[seed_objects != 0])  # get seed labels\n        s_objects_risk = np.array([np.argmax(np.bincount(flood_risk[seed_objects == label])) for label in s_objects_label])  # get main flood risk level per region\n        for val_risk in [1, 2, 3]:\n            trees_with_risk = morph.binary_dilation(trees == 1, footprint=morph.rectangle(3, 3)) & (flood_risk == val_risk)  # get trees with specified risk level\n            trees_label = morph.label(trees_with_risk, connectivity=1)  # label tree regions with risk\n            neighbouring_trees_with_risk = trees_label[  # get label of tree regions with risk touching seed region with specified risk level\n                trees_with_risk &\n                morph.binary_dilation(np.isin(seed_objects, s_objects_label[s_objects_risk == val_risk]),\n                                      footprint=morph.disk(1)) &\n                (floodmap == 0)]\n            floodmap[np.isin(trees_label, neighbouring_trees_with_risk) & (floodmap == 0)] = l_pff\n    elif ff_inclusion == \"depth\": # only grow into forests where water level is higher than that of seed object\n        nd_val = 9999\n        if dem is None:\n            logger.error(\"Error! To consider flood depth, DEM should be provided!\")\n            return floodmap\n        wl = nd.median_filter(flood_depth + dem, footprint=morph.disk(1), mode=\"nearest\")  # water level height = elevation + flood depth\n        wl[flood_depth == 0] = nd_val  # make sure areas with no flood depth are not considered for RG\n        trees_buffered = morph.binary_dilation(trees == 1, footprint=morph.rectangle(3, 3))\n        num_changes = 10\n        its = 0\n        seed_labels += [l_pff]\n        while num_changes > 0:\n            its += 1\n            floodmap_old = np.copy(floodmap)\n            seeds = np.isin(floodmap, seed_labels)\n            wl_seeds = seeds * wl\n            wl_seeds[wl_seeds == 0] = nd_val\n            neighbours_seed_wl = nd.minimum_filter(wl_seeds, footprint=morph.disk(1), mode=\"constant\", cval=0)\n            neighbours_seed_wl[neighbours_seed_wl != nd_val] = neighbours_seed_wl[neighbours_seed_wl != nd_val] - 0.1  # subtract 0.1 to account for uncertainty due to discrete classes\n            neighbours = morph.binary_dilation(seeds, footprint=morph.disk(1)) & (seeds == 0)\n            floodmap[neighbours & trees_buffered & (wl != nd_val) & (wl >= neighbours_seed_wl)] = l_pff\n            num_changes = np.sum(floodmap != floodmap_old)\n    elif ff_inclusion == \"risk-depth\": # grow into forests where both risk level and water level are higher than that of seed object\n        nd_val = 9999\n        if dem is None:\n            logger.error(\"Error! To consider flood depth, DEM should be provided!\")\n        wl = nd.median_filter(flood_depth + dem, footprint=morph.disk(1), mode=\"nearest\")  # water level height = elevation + flood depth\n        wl[flood_depth == 0] = nd_val  # make sure areas with no flood depth are not considered for RG\n        trees_buffered = morph.binary_dilation(trees == 1, footprint=morph.rectangle(3, 3))\n        num_changes = 10\n        its = 0\n        seed_labels += [l_pff]\n        seed_objects = measure.label(np.isin(floodmap, seed_labels) & (flood_risk != nd_map), background=0)  # label seed regions excluding areas with no flood risk info\n        seed_objects_risk = np.zeros(seed_objects.shape)\n        for label in np.unique(seed_objects[seed_objects != 0]):\n            seed_objects_risk[seed_objects == label] = np.argmax(np.bincount(flood_risk[seed_objects == label]))  # max of main risk level per region\n            # seed_objects_og[seed_objects == label] = np.max([np.argmax(np.bincount(flood_risk[seed_objects == label])), np.argmax(np.bincount(risk_fluv[seed_objects == label]))])  # max of main risk_pluv/risk_fluv level per region\n        seed_objects_risk[seed_objects_risk == 0] = nd_val\n        del seed_objects\n        while num_changes > 0:\n            its += 1\n            floodmap_old = np.copy(floodmap)\n            seeds = np.isin(floodmap, seed_labels)\n            prop_seeds = seeds * wl\n            prop_seeds[prop_seeds == 0] = nd_val\n            neighbours_seed_wl = nd.minimum_filter(prop_seeds, footprint=morph.disk(1), mode=\"constant\",\n                                                   cval=nd_val)\n            neighbours_seed_wl[neighbours_seed_wl != nd_val] = neighbours_seed_wl[neighbours_seed_wl != nd_val] - 0.1  # subtract 0.1 to account for uncertainty due to discrete classes\n            neighbours_seed_risk = nd.minimum_filter(seed_objects_risk, footprint=morph.disk(1), mode=\"constant\",\n                                                   cval=nd_val)\n            neighbours = morph.binary_dilation(seeds, footprint=morph.disk(1)) & (seeds == 0)\n            floodmap[neighbours & trees_buffered & (wl != nd_val) & (wl >= neighbours_seed_wl) & (flood_risk != nd_val)\n                     & (flood_risk >= neighbours_seed_risk)] = l_pff\n            seed_objects_risk[(seed_objects_risk == nd_val) & (floodmap == l_pff)] = neighbours_seed_risk[(seed_objects_risk == nd_val) & (floodmap == l_pff)]\n            num_changes = np.sum(floodmap != floodmap_old)\n    # inspect(message=\"{} - Changed state of {} pixels\".format(datetime.datetime.now(), np.sum(floodmap == l_pff)))\n    # ff_inclusion == \"none\": do nothing\n    return floodmap\n\n\ndef remove_smallobjects(floodmap, class_labels, mmu=5):\n    \"\"\"\n    Reclassify small objects\n    \n    Inputs\n    floodmap: nd array\n        array of discrete flood classes\n    class_labels: list\n        flood classes to consider for small object reclassification\n    mmu: int\n        objects equal to or smaller than this value are removed\n    Outputs\n    floodmap: nd array\n        array of updated flood classes\n    \"\"\"\n    def find_mode(labeled_pixels):\n        \"\"\"Get most occurring value\"\"\"\n        return stats.mode(labeled_pixels, axis=None)[0]  # pyright: ignore[reportArgumentType]\n\n    def modal(array):\n        \"\"\"Get most occurring value excluding DL and IF\"\"\"\n        array = [el for el in array if el not in [l_dl, l_if]]\n        if len(array) > 0:\n            return stats.mode(array, axis=None)[0]  # pyright: ignore[reportArgumentType]\n        else:\n            return l_dl\n\n    px_modn = nd.generic_filter(floodmap, modal, footprint=np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]]),\n                                mode=\"constant\", cval=l_dl)  # get most occuring neighbour (except DL & IF) for every pixel\n    for l_class in class_labels:\n        class_obs, _ = nd.label(floodmap == l_class, structure=np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]]))  # pyright: ignore[reportGeneralTypeIssues]\n        class_ob_labels, class_objects_sizes = np.unique(class_obs[class_obs != 0], return_counts=True)  # get list of object labels and sizes\n        class_ob_labels = class_ob_labels[class_objects_sizes <= mmu]  # get list of objects smaller than MMU\n        if len(class_ob_labels) > 0:\n            class_ob_modn = nd.labeled_comprehension(px_modn, class_obs, class_ob_labels, find_mode, int, 0)  # get most occurring neighbor value for each object\n            for l_ob, mod_ob in zip(class_ob_labels, class_ob_modn):\n                floodmap[class_obs == l_ob] = mod_ob\n    return floodmap\n\n\ndef fill_holes(floodmap, flood_vv, flood_vh, ref_vv, ref_vh, t_vv, t_vh, class_labels_holes, mmu=5):\n    \"\"\"\n    Reclassify holes (i.e. small non-flood objects)\n    \n    Inputs\n    floodmap: nd array\n        array of discrete flood classes\n    flood_vv: nd array\n        array of flood VV backscatter values\n    flood_vh: nd array\n        array of flood VH backscatter values\n    ref_vv: nd array\n        array of ref. VV backscatter values\n    ref_vh: nd array\n        array of ref. VH backscatter values\n    t_vv: float\n        VV threshold value\n    t_vh: float\n        VH threshold value\n    class_labels_holes: list\n        class values to consider for hole filling\n    mmu: int \n        objects equal to or smaller than this value are removed\n    Outputs\n    floodmap: nd array\n        array of updated flood classes\n    \"\"\"\n    num_changes = 10\n    while num_changes > 0:\n        floodmap_old = np.copy(floodmap)\n        # label \"hole\" areas and calculate properties\n        holes = morph.label(np.isin(floodmap, class_labels_holes), connectivity=1) \n        h_area = np.array([el[\"area\"] for el in measure.regionprops(holes)])\n        h_label = np.array([el[\"label\"] for el in measure.regionprops(holes)])\n        h_fvv = np.array([el[\"mean_intensity\"] for el in measure.regionprops(holes, flood_vv)])\n        h_fvh = np.array([el[\"mean_intensity\"] for el in measure.regionprops(holes, flood_vh)])\n        h_rvv = np.array([el[\"mean_intensity\"] for el in measure.regionprops(holes, ref_vv)])\n        h_rvh = np.array([el[\"mean_intensity\"] for el in measure.regionprops(holes, ref_vh)])\n        # inspect(message=f\"found {len(h_label)} hole(s)\")\n        # filter out holes to fill based on size and (mean) backscatter values\n        h_tofill = (h_area <= mmu) | ((h_fvv < t_vv) & (h_fvh < t_vh+1)) | ((h_fvh < t_vh) & (h_fvv < t_vv+1)) # very small or dark areas\n        h_tofill = h_tofill & (h_area <= 100) # additional constraint to avoid big areas being totally reclassified, resulting in block artefacts\n        h_label = h_label[h_tofill]\n        h_area = h_area[h_tofill]\n        h_fvv = h_fvv[h_tofill]\n        h_fvh = h_fvh[h_tofill]\n        if len(h_label) == 0:\n            # inspect(message=\"no holes to fill\")\n            return floodmap\n        # inspect(message=f\"selected {len(h_label)} holes to fill ({np.min(h_area)}-{np.max(h_area)}px)\")\n        for i_l, l in enumerate(h_label):\n            h_class = floodmap[holes == l].ravel()[0]\n            h_neighclasses = floodmap[morph.binary_dilation(holes == l, footprint=morph.rectangle(3, 3)) ^ (holes == l)]\n            if (((h_fvv[i_l] < t_vv) & (h_fvh[i_l] < t_vh+1)) | ((h_fvh[i_l] < t_vh) & (h_fvv[i_l] < t_vv+1))) & \\\n               (((h_rvv[i_l] < t_vv) & (h_rvh[i_l] < t_vh+1)) | ((h_rvh[i_l] < t_vh) & (h_rvv[i_l] < t_vv+1))): # PW-alike\n                if len(h_neighclasses) > 0:\n                    if np.bincount(h_neighclasses).argmax() in [l_pw, l_of]:\n                        # inspect(message=f\"filling hole ({h_area[i_l]}px) {h_class}=>{np.bincount(h_neighclasses).argmax()} (fVV={h_fvv[i_l]:.2f}, fVH={h_fvh[i_l]:.2f}, rVV={h_rvv[i_l]:.2f}, rVH={h_rvh[i_l]:.2f})\")\n                        floodmap[holes == l] = np.bincount(h_neighclasses).argmax()\n                elif l_pw in h_neighclasses:\n                    # inspect(message=f\"filling hole ({h_area[i_l]}px) {h_class}=>{l_pw} (fVV={h_fvv[i_l]:.2f}, fVH={h_fvh[i_l]:.2f}, rVV={h_rvv[i_l]:.2f}, rVH={h_rvh[i_l]:.2f})\")\n                    floodmap[holes == l] = l_pw\n                else:\n                    # inspect(message=f\"filling hole ({h_area[i_l]}px) {h_class}=>{l_pf} (fVV={h_fvv[i_l]:.2f}, fVH={h_fvh[i_l]:.2f}, rVV={h_rvv[i_l]:.2f}, rVH={h_rvh[i_l]:.2f})\")\n                    floodmap[holes == l] = l_pf\n            elif ((h_fvv[i_l] < t_vv) & (h_fvh[i_l] < t_vh+1)) | ((h_fvh[i_l] < t_vh) & (h_fvv[i_l] < t_vv+1)): # OF-alike\n                if len(h_neighclasses) > 0:\n                    if np.bincount(h_neighclasses).argmax() in [l_pw, l_of]:\n                        # inspect(message=f\"filling ({h_area[i_l]}px) hole {h_class}=>{np.bincount(h_neighclasses).argmax()} (fVV={h_fvv[i_l]:.2f}, fVH={h_fvh[i_l]:.2f}, rVV={h_rvv[i_l]:.2f}, rVH={h_rvh[i_l]:.2f})\")\n                        floodmap[holes == l] = np.bincount(h_neighclasses).argmax()\n                elif l_of in h_neighclasses:\n                    # inspect(message=f\"filling hole ({h_area[i_l]}px) {h_class}=>{l_of} (fVV={h_fvv[i_l]:.2f}, fVH={h_fvh[i_l]:.2f}, rVV={h_rvv[i_l]:.2f}, rVH={h_rvh[i_l]:.2f})\")\n                    floodmap[holes == l] = l_of\n                else:\n                    # inspect(message=f\"filling hole ({h_area[i_l]}px) {h_class}=>{l_pf} (fVV={h_fvv[i_l]:.2f}, fVH={h_fvh[i_l]:.2f}, rVV={h_rvv[i_l]:.2f}, rVH={h_rvh[i_l]:.2f})\")\n                    floodmap[holes == l] = l_pf\n            elif h_area[i_l] <= mmu: # small area\n                h_neighclasses = [el for el in h_neighclasses if el != l_pff]\n                if len(h_neighclasses) > 0:\n                    floodmap[holes == l] = np.bincount(h_neighclasses).argmax()\n        num_changes = np.sum(floodmap != floodmap_old)\n    return floodmap\n\n\ndef apply_quickseg(image, ratio=1.0, maxdist=4, kernel_window_size=7):\n    \"\"\"\n    Apply quickshift segmentation for the specified set of parameters.\n\n    Inputs:\n    image: nd array\n        Input array for segmentation. Dimensions should be rows x columns x bands.\n    image_bandnames: list\n        List specifying the band order in image. Possible elements are:\n        rVH, rVV, fVH, fVV, rR, fR, B2, B3, B4, B5, B6, B7, B8, B8A, B11, B12\n    image_metadata: dict\n        Dictionary specifying image metdata, output of rasterio meta property.\n    ratio: float (default=1.0)\n        Ratio balancing color-space proximity and image-space proximity, should be between 0 and 1. Higher values give more weight to color-space.\n    maxdist: float (default=4)\n        Cut-off point for data distances. Higher means fewer clusters.\n    kernel_window_size: int (default=7)\n        Size of Gaussian kernel used in smoothing the sample density. Higher means fewer clusters. Minimum equals 7x7.\n    directory_output: str or None (default=None)\n        If not None, output will be saved to specified path.\n    Outputs:\n    segments_quick: geopandas GeoDataFrame\n        Dataframe of segments, columns = [\"geometry\", \"DN\"]\n    image_segmented: nd array\n        array of labeled segments\n    \"\"\"\n    # Check image dimensions\n    num_rows, num_cols, num_bands = image.shape\n    if num_bands > num_rows:\n        logger.warning(\"Image dimensions should be row x column x bands. Current dimensions are %sx%sx%s; swapping axes.\", num_rows, num_cols, num_bands)\n        image = np.transpose(image, (1, 2, 0))\n        num_rows, num_cols, num_bands = image.shape\n    # Normalize data\n    for band_index in np.arange(num_bands):\n        if np.nanstd(image[:, :, band_index]) != 1 or np.nanmean(image[:, :, band_index]) != 0:\n            band = image[:, :, band_index]\n            band[np.isfinite(band)] = preprocessing.StandardScaler().fit_transform(\n                band[np.isfinite(band)].reshape(-1, 1))[:, 0]\n            image[:, :, band_index] = band\n    # Segmentation\n    kernel_size = (kernel_window_size - 1) / 6\n    try:\n        image_segmented = seg.quickshift(image.astype('double'), ratio=ratio, max_dist=maxdist, kernel_size=kernel_size,  # pyright: ignore[reportArgumentType]\n                                     convert2lab=False)\n        image_segmented += 1  # add 1 to avoid background value 0\n    except:\n        image_segmented = np.empty((num_rows, num_cols))\n        half_row, half_col = [el//2 for el in image.shape[:-1]]\n        for i_tile in range(4):\n            m = np.max(image_segmented) + 1\n            if i_tile == 0:\n                r_start, r_end, c_start, c_end = 0, half_row, 0, half_col\n            elif i_tile == 1:\n                r_start, r_end, c_start, c_end = 0, half_row, half_col, -1\n            elif i_tile == 2:\n                r_start, r_end, c_start, c_end = half_row, -1, 0, half_col\n            else: # i_tile == 3\n                r_start, r_end, c_start, c_end = half_row, -1, half_col, -1\n            tile_segmented = seg.quickshift(\n                image[r_start:r_end, c_start:c_end, :].astype('double'),\n                ratio=ratio, max_dist=maxdist, kernel_size=kernel_size, convert2lab=False)  # pyright: ignore[reportArgumentType]\n            image_segmented[r_start:r_end, c_start:c_end] = tile_segmented + m\n    image_segmented = measure.label(image_segmented, connectivity=1)\n    return image_segmented\n\n\ndef combine_footprints(array1, array2, mmu_core=1):\n    \"\"\" \n    Combine arrays and only maintain objects with an intersection >= mmu_core\n\n    Inputs\n    array1: nd array\n        array of discrete values\n    array2: nd array\n        array of discrete values\n    mmu_core: int\n        minimal area (in pixels) for common part of objects to be maintained\n    Outputs\n    combo: nd array\n        combined array\n    \"\"\"\n    core = apply_mmu(np.min(np.array([array1, array2]), axis=0), mmu_core)\n    ids1 = measure.label(array1, background=0, connectivity=2)\n    ids1_core = list(np.unique(ids1[core > 0]))\n    ids2 = measure.label(array2, background=0, connectivity=2)\n    ids2_core = list(np.unique(ids2[core > 0]))\n    combo = np.max(np.array([np.isin(ids1, ids1_core), np.isin(ids2, ids2_core)]), axis=0)\n    return combo\n\n\ndef apply_mmu(array, mmu, background=0, connectivity=2):\n    \"\"\" \n    Remove objects with a pixel size smaller than mmu from map\n    \n    Inputs\n    array: nd array\n        array of discrete values\n    mmu: int\n        minimal area (in pixels) for objects to be maintained\n    background: int\n        background value in array, not considered for object labeling\n    connectivity: int\n        connectivity used for object labeling (see skimage.measure.label)\n    Outputs\n    array: nd array\n        updated array\n    \"\"\"\n    ids_array = measure.label(array, background=background, connectivity=connectivity)\n    props = measure.regionprops(ids_array)\n    ids_list = np.array([el[\"label\"] for el in props])\n    sizes = np.array([el[\"area\"] for el in props])\n    array[np.isin(ids_array, ids_list[sizes < mmu])] = background\n    return array\n\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 256,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 256,
+            "unit": "px"
+          }
+        ]
+      }
+    },
+    "renamelabels9": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "applyneighborhood1"
+        },
+        "dimension": "bands",
+        "target": [
+          "FloodMap"
+        ]
+      },
+      "result": true
+    }
+  },
+  "id": "TerraFloodMap",
+  "description": "TerraFloodMap generates a flood map for a selected area and Sentinel-1 acquisition date. It compares flood and reference imagery using supplied VV and VH thresholds, together with water, vegetation, flood-risk and elevation data. The reference date and ancillary-data years are selected automatically.",
+  "default_job_options": {
+    "udf-dependency-archives": [
+      "https://s3.waw3-1.cloudferro.com/swift/v1/project_dependencies/scikit-image_scikit-learn.zip#scikit"
+    ]
+  },
+  "parameters": [
+    {
+      "name": "spatial_extent",
+      "description": "Mapping area and reference-image search bounding box, including CRS.",
+      "schema": {
+        "type": "object",
+        "subtype": "bounding-box",
+        "required": [
+          "west",
+          "south",
+          "east",
+          "north"
+        ],
+        "properties": {
+          "west": {
+            "type": "number",
+            "description": "West (lower left corner, coordinate axis 1)."
+          },
+          "south": {
+            "type": "number",
+            "description": "South (lower left corner, coordinate axis 2)."
+          },
+          "east": {
+            "type": "number",
+            "description": "East (upper right corner, coordinate axis 1)."
+          },
+          "north": {
+            "type": "number",
+            "description": "North (upper right corner, coordinate axis 2)."
+          },
+          "crs": {
+            "description": "Coordinate reference system of the extent, specified as as [EPSG code](http://www.epsg-registry.org/) or [WKT2 CRS string](http://docs.opengeospatial.org/is/18-010r7/18-010r7.html). Defaults to `4326` (EPSG code 4326) unless the client explicitly requests a different coordinate reference system.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "subtype": "epsg-code",
+                "title": "EPSG Code",
+                "minimum": 1000
+              },
+              {
+                "type": "string",
+                "subtype": "wkt2-definition",
+                "title": "WKT2 definition"
+              }
+            ],
+            "default": 4326
+          }
+        }
+      },
+      "default": {
+        "west": 591507.84,
+        "south": 710094.42,
+        "east": 593448.74,
+        "north": 732420.32,
+        "crs": 3812
+      },
+      "optional": true
+    },
+    {
+      "name": "flood_date",
+      "description": "Acquisition date of the flood (post-event) Sentinel-1 image. A one-day window starting here is used.",
+      "schema": {
+        "type": "string",
+        "subtype": "date",
+        "format": "date"
+      },
+      "default": "2023-11-24",
+      "optional": true
+    },
+    {
+      "name": "orbit_direction",
+      "description": "Sentinel-1 orbit direction used for both images.",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "ascending",
+          "descending"
+        ]
+      },
+      "default": "descending",
+      "optional": true
+    },
+    {
+      "name": "threshold_vv",
+      "description": "VV backscatter threshold (dB).",
+      "schema": {
+        "type": "number"
+      },
+      "default": -15.69424340706585,
+      "optional": true
+    },
+    {
+      "name": "threshold_vh",
+      "description": "VH backscatter threshold (dB).",
+      "schema": {
+        "type": "number"
+      },
+      "default": -22.873641947919275,
+      "optional": true
+    }
+  ]
+}
