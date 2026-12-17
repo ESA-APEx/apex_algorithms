@@ -107,32 +107,44 @@
           "description": "Unit for expressing the execution cost of the service"
         },
         "degressive_license_price": {
-          "type": "array",
-          "description": "Optional area-based license price tiers. Area ranges are in km², minimum-inclusive and maximum-exclusive; prices are credits per hectare.",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": [
-              "min_area_km2",
-              "max_area_km2",
-              "credits_per_ha"
-            ],
-            "properties": {
-              "min_area_km2": {
-                "type": "number",
-                "minimum": 0
-              },
-              "max_area_km2": {
-                "type": "number",
-                "exclusiveMinimum": 0
-              },
-              "credits_per_ha": {
-                "type": "number",
-                "minimum": 0
-              }
+          "type": "object",
+          "description": "Optional area-based license pricing and explanation.",
+          "required": ["tiers"],
+          "properties": {
+            "description": {
+              "type": "string",
+              "description": "Optional Markdown explanation of the license pricing and terms."
             },
-            "additionalProperties": false
-          }
+            "tiers": {
+              "type": "array",
+              "description": "Area ranges are in km², minimum-inclusive and maximum-exclusive; prices are credits per hectare.",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "min_area_km2",
+                  "max_area_km2",
+                  "credits_per_ha"
+                ],
+                "properties": {
+                  "min_area_km2": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "max_area_km2": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "credits_per_ha": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
         },
         "keywords": {
           "type": "array",
