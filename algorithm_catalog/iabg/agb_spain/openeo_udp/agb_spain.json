@@ -1,0 +1,2684 @@
+{
+  "process_graph": {
+    "subtract1": {
+      "process_id": "subtract",
+      "arguments": {
+        "x": {
+          "from_parameter": "year"
+        },
+        "y": 2001
+      }
+    },
+    "dateshift1": {
+      "process_id": "date_shift",
+      "arguments": {
+        "date": "2000-07-01",
+        "unit": "year",
+        "value": {
+          "from_node": "subtract1"
+        }
+      }
+    },
+    "dateshift2": {
+      "process_id": "date_shift",
+      "arguments": {
+        "date": {
+          "from_node": "dateshift1"
+        },
+        "unit": "month",
+        "value": 1
+      }
+    },
+    "loadcollection1": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "B02",
+          "B03",
+          "B04",
+          "B08"
+        ],
+        "id": "SENTINEL2_L2A",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift1"
+          },
+          {
+            "from_node": "dateshift2"
+          }
+        ]
+      }
+    },
+    "loadcollection2": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "SCL"
+        ],
+        "id": "SENTINEL2_L2A",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift1"
+          },
+          {
+            "from_node": "dateshift2"
+          }
+        ]
+      }
+    },
+    "toscldilationmask1": {
+      "process_id": "to_scl_dilation_mask",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection2"
+        },
+        "erosion_kernel_size": 3,
+        "kernel1_size": 17,
+        "kernel2_size": 77,
+        "mask1_values": [
+          2,
+          4,
+          5,
+          6,
+          7
+        ],
+        "mask2_values": [
+          3,
+          8,
+          9,
+          10,
+          11
+        ]
+      }
+    },
+    "mask1": {
+      "process_id": "mask",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection1"
+        },
+        "mask": {
+          "from_node": "toscldilationmask1"
+        }
+      }
+    },
+    "reducedimension1": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "mask1"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median1": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension2": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension1"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement1": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 3
+              }
+            },
+            "arrayelement2": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 2
+              }
+            },
+            "subtract2": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement1"
+                },
+                "y": {
+                  "from_node": "arrayelement2"
+                }
+              }
+            },
+            "add1": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement1"
+                },
+                "y": {
+                  "from_node": "arrayelement2"
+                }
+              }
+            },
+            "divide1": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract2"
+                },
+                "y": {
+                  "from_node": "add1"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension1": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension2"
+        },
+        "label": "ndvi",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes1": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "reducedimension1"
+        },
+        "cube2": {
+          "from_node": "adddimension1"
+        }
+      }
+    },
+    "renamelabels1": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes1"
+        },
+        "dimension": "bands",
+        "source": [
+          "B02",
+          "B03",
+          "B04",
+          "B08",
+          "ndvi"
+        ],
+        "target": [
+          "b02_jul",
+          "b03_jul",
+          "b04_jul",
+          "b08_jul",
+          "ndvi_jul"
+        ]
+      }
+    },
+    "dateshift3": {
+      "process_id": "date_shift",
+      "arguments": {
+        "date": {
+          "from_node": "dateshift1"
+        },
+        "unit": "month",
+        "value": 2
+      }
+    },
+    "loadcollection3": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "B02",
+          "B03",
+          "B04",
+          "B08"
+        ],
+        "id": "SENTINEL2_L2A",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift2"
+          },
+          {
+            "from_node": "dateshift3"
+          }
+        ]
+      }
+    },
+    "loadcollection4": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "SCL"
+        ],
+        "id": "SENTINEL2_L2A",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift2"
+          },
+          {
+            "from_node": "dateshift3"
+          }
+        ]
+      }
+    },
+    "toscldilationmask2": {
+      "process_id": "to_scl_dilation_mask",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection4"
+        },
+        "erosion_kernel_size": 3,
+        "kernel1_size": 17,
+        "kernel2_size": 77,
+        "mask1_values": [
+          2,
+          4,
+          5,
+          6,
+          7
+        ],
+        "mask2_values": [
+          3,
+          8,
+          9,
+          10,
+          11
+        ]
+      }
+    },
+    "mask2": {
+      "process_id": "mask",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection3"
+        },
+        "mask": {
+          "from_node": "toscldilationmask2"
+        }
+      }
+    },
+    "reducedimension3": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "mask2"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median2": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension4": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension3"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement3": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 3
+              }
+            },
+            "arrayelement4": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 2
+              }
+            },
+            "subtract3": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement3"
+                },
+                "y": {
+                  "from_node": "arrayelement4"
+                }
+              }
+            },
+            "add2": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement3"
+                },
+                "y": {
+                  "from_node": "arrayelement4"
+                }
+              }
+            },
+            "divide2": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract3"
+                },
+                "y": {
+                  "from_node": "add2"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension2": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension4"
+        },
+        "label": "ndvi",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes2": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "reducedimension3"
+        },
+        "cube2": {
+          "from_node": "adddimension2"
+        }
+      }
+    },
+    "renamelabels2": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes2"
+        },
+        "dimension": "bands",
+        "source": [
+          "B02",
+          "B03",
+          "B04",
+          "B08",
+          "ndvi"
+        ],
+        "target": [
+          "b02_aug",
+          "b03_aug",
+          "b04_aug",
+          "b08_aug",
+          "ndvi_aug"
+        ]
+      }
+    },
+    "mergecubes3": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "renamelabels1"
+        },
+        "cube2": {
+          "from_node": "renamelabels2"
+        }
+      }
+    },
+    "dateshift4": {
+      "process_id": "date_shift",
+      "arguments": {
+        "date": {
+          "from_node": "dateshift1"
+        },
+        "unit": "month",
+        "value": 3
+      }
+    },
+    "loadcollection5": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "B02",
+          "B03",
+          "B04",
+          "B08"
+        ],
+        "id": "SENTINEL2_L2A",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift3"
+          },
+          {
+            "from_node": "dateshift4"
+          }
+        ]
+      }
+    },
+    "loadcollection6": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "SCL"
+        ],
+        "id": "SENTINEL2_L2A",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift3"
+          },
+          {
+            "from_node": "dateshift4"
+          }
+        ]
+      }
+    },
+    "toscldilationmask3": {
+      "process_id": "to_scl_dilation_mask",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection6"
+        },
+        "erosion_kernel_size": 3,
+        "kernel1_size": 17,
+        "kernel2_size": 77,
+        "mask1_values": [
+          2,
+          4,
+          5,
+          6,
+          7
+        ],
+        "mask2_values": [
+          3,
+          8,
+          9,
+          10,
+          11
+        ]
+      }
+    },
+    "mask3": {
+      "process_id": "mask",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection5"
+        },
+        "mask": {
+          "from_node": "toscldilationmask3"
+        }
+      }
+    },
+    "reducedimension5": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "mask3"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median3": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension6": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension5"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement5": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 3
+              }
+            },
+            "arrayelement6": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 2
+              }
+            },
+            "subtract4": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement5"
+                },
+                "y": {
+                  "from_node": "arrayelement6"
+                }
+              }
+            },
+            "add3": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement5"
+                },
+                "y": {
+                  "from_node": "arrayelement6"
+                }
+              }
+            },
+            "divide3": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract4"
+                },
+                "y": {
+                  "from_node": "add3"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension3": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension6"
+        },
+        "label": "ndvi",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes4": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "reducedimension5"
+        },
+        "cube2": {
+          "from_node": "adddimension3"
+        }
+      }
+    },
+    "renamelabels3": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes4"
+        },
+        "dimension": "bands",
+        "source": [
+          "B02",
+          "B03",
+          "B04",
+          "B08",
+          "ndvi"
+        ],
+        "target": [
+          "b02_sep",
+          "b03_sep",
+          "b04_sep",
+          "b08_sep",
+          "ndvi_sep"
+        ]
+      }
+    },
+    "mergecubes5": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes3"
+        },
+        "cube2": {
+          "from_node": "renamelabels3"
+        }
+      }
+    },
+    "dateshift5": {
+      "process_id": "date_shift",
+      "arguments": {
+        "date": {
+          "from_node": "dateshift1"
+        },
+        "unit": "month",
+        "value": 4
+      }
+    },
+    "loadcollection7": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "B02",
+          "B03",
+          "B04",
+          "B08"
+        ],
+        "id": "SENTINEL2_L2A",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift4"
+          },
+          {
+            "from_node": "dateshift5"
+          }
+        ]
+      }
+    },
+    "loadcollection8": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "SCL"
+        ],
+        "id": "SENTINEL2_L2A",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift4"
+          },
+          {
+            "from_node": "dateshift5"
+          }
+        ]
+      }
+    },
+    "toscldilationmask4": {
+      "process_id": "to_scl_dilation_mask",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection8"
+        },
+        "erosion_kernel_size": 3,
+        "kernel1_size": 17,
+        "kernel2_size": 77,
+        "mask1_values": [
+          2,
+          4,
+          5,
+          6,
+          7
+        ],
+        "mask2_values": [
+          3,
+          8,
+          9,
+          10,
+          11
+        ]
+      }
+    },
+    "mask4": {
+      "process_id": "mask",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection7"
+        },
+        "mask": {
+          "from_node": "toscldilationmask4"
+        }
+      }
+    },
+    "reducedimension7": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "mask4"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median4": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension8": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension7"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement7": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 3
+              }
+            },
+            "arrayelement8": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 2
+              }
+            },
+            "subtract5": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement7"
+                },
+                "y": {
+                  "from_node": "arrayelement8"
+                }
+              }
+            },
+            "add4": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement7"
+                },
+                "y": {
+                  "from_node": "arrayelement8"
+                }
+              }
+            },
+            "divide4": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract5"
+                },
+                "y": {
+                  "from_node": "add4"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension4": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension8"
+        },
+        "label": "ndvi",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes6": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "reducedimension7"
+        },
+        "cube2": {
+          "from_node": "adddimension4"
+        }
+      }
+    },
+    "renamelabels4": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes6"
+        },
+        "dimension": "bands",
+        "source": [
+          "B02",
+          "B03",
+          "B04",
+          "B08",
+          "ndvi"
+        ],
+        "target": [
+          "b02_oct",
+          "b03_oct",
+          "b04_oct",
+          "b08_oct",
+          "ndvi_oct"
+        ]
+      }
+    },
+    "mergecubes7": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes5"
+        },
+        "cube2": {
+          "from_node": "renamelabels4"
+        }
+      }
+    },
+    "loadcollection9": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "VV",
+          "VH"
+        ],
+        "id": "SENTINEL1_GLOBAL_MOSAICS",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift1"
+          },
+          {
+            "from_node": "dateshift2"
+          }
+        ]
+      }
+    },
+    "reducedimension9": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection9"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median5": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension10": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension9"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement9": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "arrayelement10": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "divide5": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement9"
+                },
+                "y": {
+                  "from_node": "arrayelement10"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension5": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension10"
+        },
+        "label": "vv_vh_ratio",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes8": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "reducedimension9"
+        },
+        "cube2": {
+          "from_node": "adddimension5"
+        }
+      }
+    },
+    "reducedimension11": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension9"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement11": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "multiply1": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 4,
+                "y": {
+                  "from_node": "arrayelement11"
+                }
+              }
+            },
+            "arrayelement12": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "add5": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement12"
+                },
+                "y": {
+                  "from_node": "arrayelement11"
+                }
+              }
+            },
+            "divide6": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "multiply1"
+                },
+                "y": {
+                  "from_node": "add5"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension6": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension11"
+        },
+        "label": "rvi",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes9": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes8"
+        },
+        "cube2": {
+          "from_node": "adddimension6"
+        }
+      }
+    },
+    "renamelabels5": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes9"
+        },
+        "dimension": "bands",
+        "source": [
+          "VV",
+          "VH",
+          "vv_vh_ratio",
+          "rvi"
+        ],
+        "target": [
+          "vv_jul",
+          "vh_jul",
+          "vv_vh_ratio_jul",
+          "rvi_jul"
+        ]
+      }
+    },
+    "loadcollection10": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "VV",
+          "VH"
+        ],
+        "id": "SENTINEL1_GLOBAL_MOSAICS",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift2"
+          },
+          {
+            "from_node": "dateshift3"
+          }
+        ]
+      }
+    },
+    "reducedimension12": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection10"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median6": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension13": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension12"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement13": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "arrayelement14": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "divide7": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement13"
+                },
+                "y": {
+                  "from_node": "arrayelement14"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension7": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension13"
+        },
+        "label": "vv_vh_ratio",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes10": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "reducedimension12"
+        },
+        "cube2": {
+          "from_node": "adddimension7"
+        }
+      }
+    },
+    "reducedimension14": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension12"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement15": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "multiply2": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 4,
+                "y": {
+                  "from_node": "arrayelement15"
+                }
+              }
+            },
+            "arrayelement16": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "add6": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement16"
+                },
+                "y": {
+                  "from_node": "arrayelement15"
+                }
+              }
+            },
+            "divide8": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "multiply2"
+                },
+                "y": {
+                  "from_node": "add6"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension8": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension14"
+        },
+        "label": "rvi",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes11": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes10"
+        },
+        "cube2": {
+          "from_node": "adddimension8"
+        }
+      }
+    },
+    "renamelabels6": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes11"
+        },
+        "dimension": "bands",
+        "source": [
+          "VV",
+          "VH",
+          "vv_vh_ratio",
+          "rvi"
+        ],
+        "target": [
+          "vv_aug",
+          "vh_aug",
+          "vv_vh_ratio_aug",
+          "rvi_aug"
+        ]
+      }
+    },
+    "mergecubes12": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "renamelabels5"
+        },
+        "cube2": {
+          "from_node": "renamelabels6"
+        }
+      }
+    },
+    "loadcollection11": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "VV",
+          "VH"
+        ],
+        "id": "SENTINEL1_GLOBAL_MOSAICS",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift3"
+          },
+          {
+            "from_node": "dateshift4"
+          }
+        ]
+      }
+    },
+    "reducedimension15": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection11"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median7": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension16": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension15"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement17": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "arrayelement18": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "divide9": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement17"
+                },
+                "y": {
+                  "from_node": "arrayelement18"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension9": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension16"
+        },
+        "label": "vv_vh_ratio",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes13": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "reducedimension15"
+        },
+        "cube2": {
+          "from_node": "adddimension9"
+        }
+      }
+    },
+    "reducedimension17": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension15"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement19": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "multiply3": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 4,
+                "y": {
+                  "from_node": "arrayelement19"
+                }
+              }
+            },
+            "arrayelement20": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "add7": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement20"
+                },
+                "y": {
+                  "from_node": "arrayelement19"
+                }
+              }
+            },
+            "divide10": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "multiply3"
+                },
+                "y": {
+                  "from_node": "add7"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension10": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension17"
+        },
+        "label": "rvi",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes14": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes13"
+        },
+        "cube2": {
+          "from_node": "adddimension10"
+        }
+      }
+    },
+    "renamelabels7": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes14"
+        },
+        "dimension": "bands",
+        "source": [
+          "VV",
+          "VH",
+          "vv_vh_ratio",
+          "rvi"
+        ],
+        "target": [
+          "vv_sep",
+          "vh_sep",
+          "vv_vh_ratio_sep",
+          "rvi_sep"
+        ]
+      }
+    },
+    "mergecubes15": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes12"
+        },
+        "cube2": {
+          "from_node": "renamelabels7"
+        }
+      }
+    },
+    "loadcollection12": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "VV",
+          "VH"
+        ],
+        "id": "SENTINEL1_GLOBAL_MOSAICS",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift4"
+          },
+          {
+            "from_node": "dateshift5"
+          }
+        ]
+      }
+    },
+    "reducedimension18": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection12"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median8": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension19": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension18"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement21": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "arrayelement22": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "divide11": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement21"
+                },
+                "y": {
+                  "from_node": "arrayelement22"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension11": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension19"
+        },
+        "label": "vv_vh_ratio",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes16": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "reducedimension18"
+        },
+        "cube2": {
+          "from_node": "adddimension11"
+        }
+      }
+    },
+    "reducedimension20": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension18"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement23": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "multiply4": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 4,
+                "y": {
+                  "from_node": "arrayelement23"
+                }
+              }
+            },
+            "arrayelement24": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "add8": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement24"
+                },
+                "y": {
+                  "from_node": "arrayelement23"
+                }
+              }
+            },
+            "divide12": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "multiply4"
+                },
+                "y": {
+                  "from_node": "add8"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension12": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension20"
+        },
+        "label": "rvi",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "mergecubes17": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes16"
+        },
+        "cube2": {
+          "from_node": "adddimension12"
+        }
+      }
+    },
+    "renamelabels8": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes17"
+        },
+        "dimension": "bands",
+        "source": [
+          "VV",
+          "VH",
+          "vv_vh_ratio",
+          "rvi"
+        ],
+        "target": [
+          "vv_oct",
+          "vh_oct",
+          "vv_vh_ratio_oct",
+          "rvi_oct"
+        ]
+      }
+    },
+    "mergecubes18": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes15"
+        },
+        "cube2": {
+          "from_node": "renamelabels8"
+        }
+      }
+    },
+    "resamplecubespatial1": {
+      "process_id": "resample_cube_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes18"
+        },
+        "method": "near",
+        "target": {
+          "from_node": "mergecubes7"
+        }
+      }
+    },
+    "mergecubes19": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes7"
+        },
+        "cube2": {
+          "from_node": "resamplecubespatial1"
+        }
+      }
+    },
+    "loadcollection13": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "ssm"
+        ],
+        "id": "CLMS_SSM_EUROPE_1KM_DAILY_V1",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift1"
+          },
+          {
+            "from_node": "dateshift2"
+          }
+        ]
+      }
+    },
+    "reducedimension21": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection13"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median9": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels9": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension21"
+        },
+        "dimension": "bands",
+        "source": [
+          "ssm"
+        ],
+        "target": [
+          "ssm_jul"
+        ]
+      }
+    },
+    "loadcollection14": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "ssm"
+        ],
+        "id": "CLMS_SSM_EUROPE_1KM_DAILY_V1",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift2"
+          },
+          {
+            "from_node": "dateshift3"
+          }
+        ]
+      }
+    },
+    "reducedimension22": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection14"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median10": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels10": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension22"
+        },
+        "dimension": "bands",
+        "source": [
+          "ssm"
+        ],
+        "target": [
+          "ssm_aug"
+        ]
+      }
+    },
+    "mergecubes20": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "renamelabels9"
+        },
+        "cube2": {
+          "from_node": "renamelabels10"
+        }
+      }
+    },
+    "loadcollection15": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "ssm"
+        ],
+        "id": "CLMS_SSM_EUROPE_1KM_DAILY_V1",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift3"
+          },
+          {
+            "from_node": "dateshift4"
+          }
+        ]
+      }
+    },
+    "reducedimension23": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection15"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median11": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels11": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension23"
+        },
+        "dimension": "bands",
+        "source": [
+          "ssm"
+        ],
+        "target": [
+          "ssm_sep"
+        ]
+      }
+    },
+    "mergecubes21": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes20"
+        },
+        "cube2": {
+          "from_node": "renamelabels11"
+        }
+      }
+    },
+    "loadcollection16": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "ssm"
+        ],
+        "id": "CLMS_SSM_EUROPE_1KM_DAILY_V1",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "dateshift4"
+          },
+          {
+            "from_node": "dateshift5"
+          }
+        ]
+      }
+    },
+    "reducedimension24": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection16"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median12": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels12": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension24"
+        },
+        "dimension": "bands",
+        "source": [
+          "ssm"
+        ],
+        "target": [
+          "ssm_oct"
+        ]
+      }
+    },
+    "mergecubes22": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes21"
+        },
+        "cube2": {
+          "from_node": "renamelabels12"
+        }
+      }
+    },
+    "resamplecubespatial2": {
+      "process_id": "resample_cube_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes22"
+        },
+        "method": "near",
+        "target": {
+          "from_node": "mergecubes7"
+        }
+      }
+    },
+    "mergecubes23": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes19"
+        },
+        "cube2": {
+          "from_node": "resamplecubespatial2"
+        }
+      }
+    },
+    "loadcollection17": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "DEM"
+        ],
+        "id": "COPERNICUS_30",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": null
+      }
+    },
+    "reducedimension25": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection17"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "first1": {
+              "process_id": "first",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "resamplespatial1": {
+      "process_id": "resample_spatial",
+      "arguments": {
+        "align": "upper-left",
+        "data": {
+          "from_node": "reducedimension25"
+        },
+        "method": "bilinear",
+        "projection": 32630,
+        "resolution": 30
+      }
+    },
+    "renamelabels13": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "resamplespatial1"
+        },
+        "dimension": "bands",
+        "source": [
+          "DEM"
+        ],
+        "target": [
+          "elevation"
+        ]
+      }
+    },
+    "applyneighborhood1": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "data": {
+          "from_node": "resamplespatial1"
+        },
+        "overlap": [
+          {
+            "dimension": "x",
+            "value": 4,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 4,
+            "unit": "px"
+          }
+        ],
+        "process": {
+          "process_graph": {
+            "runudf1": {
+              "process_id": "run_udf",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\nimport numpy as np\nimport xarray as xr\n\ndef apply_datacube(cube: xr.DataArray, context: dict) -> xr.DataArray:\n    if \"t\" in cube.dims:\n        cube = cube.isel(t=0, drop=True)\n    z = cube.isel(bands=0).transpose(\"y\", \"x\").values.astype(\"float64\")\n    z = np.pad(z, 1, mode=\"reflect\", reflect_type=\"odd\")\n    dx = abs(float(cube.x[1] - cube.x[0]))\n    dy = abs(float(cube.y[1] - cube.y[0]))\n\n    # 8 neighbours of every interior cell (row 0 = north)\n    a, b, c = z[:-2, :-2], z[:-2, 1:-1], z[:-2, 2:]\n    d, e, f = z[1:-1, :-2], z[1:-1, 1:-1], z[1:-1, 2:]\n    g, h, i = z[2:, :-2], z[2:, 1:-1], z[2:, 2:]\n\n    # Horn (1981) gradients, as used by terra\n    dz_east = ((c + 2 * f + i) - (a + 2 * d + g)) / (8 * dx)\n    dz_north = ((a + 2 * b + c) - (g + 2 * h + i)) / (8 * dy)\n    slope = np.degrees(np.arctan(np.sqrt(dz_east ** 2 + dz_north ** 2)))\n    aspect = np.degrees(np.arctan2(-dz_east, -dz_north)) % 360.0   # compass degrees, downslope direction\n    aspect = np.where(slope == 0, 0.0, aspect)                      # flat cells: terra gives NA, we use 0\n\n    nb_mean = (a + b + c + d + f + g + h + i) / 8.0\n    tpi = e - nb_mean\n    tri = (np.abs(a - e) + np.abs(b - e) + np.abs(c - e) + np.abs(d - e) +\n           np.abs(f - e) + np.abs(g - e) + np.abs(h - e) + np.abs(i - e)) / 8.0\n\n    out = np.full((4,) + z.shape, np.nan, dtype=\"float32\")\n    for k, arr in enumerate([slope, aspect, tpi, tri]):\n        out[k, 1:-1, 1:-1] = arr\n    out = out[:, 1:-1, 1:-1]\n    return xr.DataArray(out, dims=(\"bands\", \"y\", \"x\"),\n                        coords={\"bands\": [\"slope\", \"aspect\", \"tpi\", \"tri\"], \"y\": cube.y, \"x\": cube.x})\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 256,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 256,
+            "unit": "px"
+          }
+        ]
+      }
+    },
+    "renamelabels14": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "applyneighborhood1"
+        },
+        "dimension": "bands",
+        "target": [
+          "slope",
+          "aspect",
+          "tpi",
+          "tri"
+        ]
+      }
+    },
+    "mergecubes24": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "renamelabels13"
+        },
+        "cube2": {
+          "from_node": "renamelabels14"
+        }
+      }
+    },
+    "resamplecubespatial3": {
+      "process_id": "resample_cube_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes24"
+        },
+        "method": "bilinear",
+        "target": {
+          "from_node": "mergecubes7"
+        }
+      }
+    },
+    "mergecubes25": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes23"
+        },
+        "cube2": {
+          "from_node": "resamplecubespatial3"
+        }
+      }
+    },
+    "loadcollection18": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "MAP"
+        ],
+        "id": "ESA_WORLDCOVER_10M_2021_V2",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          "2021-01-01",
+          "2021-12-31"
+        ]
+      }
+    },
+    "reducedimension26": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection18"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "first2": {
+              "process_id": "first",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels15": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension26"
+        },
+        "dimension": "bands",
+        "source": [
+          "MAP"
+        ],
+        "target": [
+          "worldcover"
+        ]
+      }
+    },
+    "resamplecubespatial4": {
+      "process_id": "resample_cube_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "renamelabels15"
+        },
+        "method": "near",
+        "target": {
+          "from_node": "mergecubes7"
+        }
+      }
+    },
+    "mergecubes26": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes25"
+        },
+        "cube2": {
+          "from_node": "resamplecubespatial4"
+        }
+      }
+    },
+    "loadcollection19": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "clcplus_lulucf_instance"
+        ],
+        "id": "CLMS_CLCPLUS_LULUCF_INSTANCE_EUROPE_100M_YEARLY_V1",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          "2023-01-01",
+          "2023-12-31"
+        ]
+      }
+    },
+    "reducedimension27": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection19"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "first3": {
+              "process_id": "first",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels16": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension27"
+        },
+        "dimension": "bands",
+        "source": [
+          "clcplus_lulucf_instance"
+        ],
+        "target": [
+          "lulucf"
+        ]
+      }
+    },
+    "resamplecubespatial5": {
+      "process_id": "resample_cube_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "renamelabels16"
+        },
+        "method": "near",
+        "target": {
+          "from_node": "mergecubes7"
+        }
+      }
+    },
+    "mergecubes27": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes26"
+        },
+        "cube2": {
+          "from_node": "resamplecubespatial5"
+        }
+      }
+    },
+    "applyneighborhood2": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes27"
+        },
+        "overlap": [
+          {
+            "dimension": "x",
+            "value": 0,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 0,
+            "unit": "px"
+          }
+        ],
+        "process": {
+          "process_graph": {
+            "runudf2": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "feature_names": [
+                    "b02_jul",
+                    "b03_jul",
+                    "b04_jul",
+                    "b08_jul",
+                    "ndvi_jul",
+                    "b02_aug",
+                    "b03_aug",
+                    "b04_aug",
+                    "b08_aug",
+                    "ndvi_aug",
+                    "b02_sep",
+                    "b03_sep",
+                    "b04_sep",
+                    "b08_sep",
+                    "ndvi_sep",
+                    "b02_oct",
+                    "b03_oct",
+                    "b04_oct",
+                    "b08_oct",
+                    "ndvi_oct",
+                    "vv_jul",
+                    "vh_jul",
+                    "vv_vh_ratio_jul",
+                    "rvi_jul",
+                    "vv_aug",
+                    "vh_aug",
+                    "vv_vh_ratio_aug",
+                    "rvi_aug",
+                    "vv_sep",
+                    "vh_sep",
+                    "vv_vh_ratio_sep",
+                    "rvi_sep",
+                    "vv_oct",
+                    "vh_oct",
+                    "vv_vh_ratio_oct",
+                    "rvi_oct",
+                    "ssm_jul",
+                    "ssm_aug",
+                    "ssm_sep",
+                    "ssm_oct",
+                    "elevation",
+                    "slope",
+                    "aspect",
+                    "tpi",
+                    "tri",
+                    "worldcover",
+                    "lulucf"
+                  ],
+                  "model_name": "agb_rf.onnx",
+                  "constants": {},
+                  "year": {
+                    "from_parameter": "year"
+                  },
+                  "year_min": 2021
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\nimport sys\nimport functools\nimport numpy as np\nimport xarray as xr\nfrom openeo.metadata import CubeMetadata\n\nsys.path.append(\"onnx_deps\")\nimport onnxruntime as ort\n\n\n@functools.lru_cache(maxsize=1)\ndef _session(model_name):\n    return ort.InferenceSession(\"onnx_models/\" + model_name, providers=[\"CPUExecutionProvider\"])\n\n\ndef apply_metadata(metadata: CubeMetadata, context: dict) -> CubeMetadata:\n    return metadata.rename_labels(dimension=\"bands\", target=[\"agb\"])\n\n\ndef apply_datacube(cube: xr.DataArray, context: dict) -> xr.DataArray:\n\n    year = context.get(\"year\")\n    if isinstance(year, (int, float)):                # (a backend that does not resolve the parameter skips the check)\n        import datetime\n        if year < context[\"year_min\"]:\n            raise ValueError(\"year %d is too early: the input datasets start later. Smallest valid year: %d\"\n                             % (year, context[\"year_min\"]))\n        if datetime.date.today() < datetime.date(int(year) - 1, 11, 1):\n            raise ValueError(\"year %d needs July-October %d, which is not finished yet\" % (year, int(year) - 1))\n    names = list(context[\"feature_names\"])\n    consts = context.get(\"constants\", {})             # predictors that are one value per tile (AgERA5)\n    if \"t\" in cube.dims:\n        cube = cube.isel(t=0, drop=True)\n\n    labels = [str(b) for b in cube.bands.values]\n    missing = [n for n in names if n not in labels and n not in consts]\n    if missing:\n        raise ValueError(\"Predictors missing in the cube and not given as constants: %s\" % missing)\n    cube = cube.transpose(\"bands\", \"y\", \"x\")\n    ny, nx = cube.sizes[\"y\"], cube.sizes[\"x\"]\n\n    cols = []                                         # columns in the same order as in training\n    for n in names:\n        if n in labels:\n            cols.append(cube.sel(bands=n).values.astype(\"float32\").reshape(-1))\n        else:\n            cols.append(np.full(ny * nx, consts[n], dtype=\"float32\"))\n    X = np.stack(cols, axis=1)                        # (pixels, predictors)\n\n    valid = np.isfinite(X).all(axis=1)                # pixels with any missing predictor stay NaN\n    out = np.full(X.shape[0], np.nan, dtype=\"float32\")\n    if valid.any():\n        sess = _session(context[\"model_name\"])\n        pred = sess.run(None, {sess.get_inputs()[0].name: X[valid]})[0]\n        out[valid] = np.asarray(pred).reshape(-1)\n\n    return xr.DataArray(out.reshape(1, ny, nx), dims=(\"bands\", \"y\", \"x\"),\n                        coords={\"bands\": [\"agb\"], \"y\": cube.y, \"x\": cube.x})\n",
+                "version": "3.11"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 256,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 256,
+            "unit": "px"
+          }
+        ]
+      },
+      "result": true
+    }
+  },
+  "id": "agb_spain",
+  "summary": "Above-ground biomass (AGB) on the 10 m Sentinel-2 grid, from Sentinel-1 and Sentinel-2.",
+  "description": "# agb_spain v0.1.2\n\nAbove-ground biomass (AGB) on the 10 m Sentinel-2 grid, from Sentinel-1 and Sentinel-2.\n\n## Description\n\nFor the area given in `spatial_extent` and the year given in `year`, the service builds 10 m above-ground biomass\n(AGB) maps from:\n\n- Sentinel-2 L2A\n- Sentinel-1\n- Copernicus DEM\n- CLMS soil moisture\n- ESA WorldCover and CLMS CLC+ LULUCF\n\nThe model is our own and is used through GitHub: https://github.com/jcortesr/eocm. The result is a data cube with one band, `agb`, on the\nSentinel-2 10 m grid.\n\n**Parameters**\n- `spatial_extent`: bounding box, EPSG:4326.\n- `year`: integer, the map year. Valid from **2021** onwards.\n\n**Output**: a raster data cube (band `agb`). The process does not end with `save_result`, so you choose the format.\n\n## Performance characteristics\n\nCost: about 0.5 credits per km2, plus about 14 credits fixed per job. A 0.2 km2 area takes about 8 minutes and a 4.5 km2 area about 9 minutes on the CDSE federation (December 2026): most of the time is fixed start-up and data reading. Larger areas have not been timed yet.\n\n## Examples\n\n```python\nimport openeo\n\nconn = openeo.connect(\"https://openeofed.dataspace.copernicus.eu\").authenticate_oidc()\ncube = conn.datacube_from_process(\n    \"agb_spain\",\n    namespace=\"https://raw.githubusercontent.com/jcortesr/eocm/v0.1.2/apex_service/openeo_udp/agb_spain.json\",\n    spatial_extent={\"west\": -2.60, \"south\": 41.80, \"east\": -2.55, \"north\": 41.84, \"crs\": \"EPSG:4326\"},\n    year=2026,\n)\ncube.execute_batch(outputfile=\"agb.tif\")\n```\n\n## Literature\n\n- Breiman, L. (2001). Random Forests. Machine Learning, 45, 5-32.\n\n## Known limitations\n\n- The model was trained on measured tiles of one region. Applying it to other regions or other forest types is an\n  extrapolation.\n- At the edge of the requested area the values are less reliable. Request an area slightly larger than you need if the\n  edge matters.\n- Pixels where input data are missing (for example persistent cloud) are empty (no data).\n- Tested on areas up to about 5 km2; very large extents have not been tested.\n\n## Known artifacts\n\nA few pixels along the western edge of the requested area can be empty (no data); request an area slightly wider than needed.\n",
+  "returns": {
+    "description": "Raster data cube with one band, agb (above-ground biomass), on the 10 m Sentinel-2 grid.",
+    "schema": {
+      "type": "object",
+      "subtype": "datacube"
+    }
+  },
+  "categories": [
+    "forestry",
+    "biomass",
+    "machine learning"
+  ],
+  "links": [
+    {
+      "rel": "about",
+      "href": "https://github.com/jcortesr/eocm",
+      "title": "Source code and documentation"
+    }
+  ],
+  "default_job_options": {
+    "udf-dependency-archives": [
+      "https://s3.waw3-1.cloudferro.com/swift/v1/project_dependencies/onnx_deps_python311.zip#onnx_deps",
+      "https://github.com/jcortesr/eocm/releases/download/v0.1.0/agb_rf_model.zip#onnx_models"
+    ],
+    "driver-memory": "4g",
+    "executor-memory": "2g",
+    "python-memory": "3g"
+  },
+  "parameters": [
+    {
+      "name": "spatial_extent",
+      "description": "Area of interest (bounding box, EPSG:4326).",
+      "schema": [
+        {
+          "title": "Bounding Box",
+          "type": "object",
+          "subtype": "bounding-box",
+          "required": [
+            "west",
+            "south",
+            "east",
+            "north"
+          ],
+          "properties": {
+            "west": {
+              "description": "West (lower left corner, coordinate axis 1).",
+              "type": "number"
+            },
+            "south": {
+              "description": "South (lower left corner, coordinate axis 2).",
+              "type": "number"
+            },
+            "east": {
+              "description": "East (upper right corner, coordinate axis 1).",
+              "type": "number"
+            },
+            "north": {
+              "description": "North (upper right corner, coordinate axis 2).",
+              "type": "number"
+            },
+            "base": {
+              "description": "Base (optional, lower left corner, coordinate axis 3).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null
+            },
+            "height": {
+              "description": "Height (optional, upper right corner, coordinate axis 3).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null
+            },
+            "crs": {
+              "description": "Coordinate reference system of the extent, specified as as [EPSG code](http://www.epsg-registry.org/) or [WKT2 CRS string](http://docs.opengeospatial.org/is/18-010r7/18-010r7.html). Defaults to `4326` (EPSG code 4326) unless the client explicitly requests a different coordinate reference system.",
+              "anyOf": [
+                {
+                  "title": "EPSG Code",
+                  "type": "integer",
+                  "subtype": "epsg-code",
+                  "minimum": 1000,
+                  "examples": [
+                    3857
+                  ]
+                },
+                {
+                  "title": "WKT2",
+                  "type": "string",
+                  "subtype": "wkt2-definition"
+                }
+              ],
+              "default": 4326
+            }
+          }
+        },
+        {
+          "title": "Vector data cube",
+          "description": "Limits the data cube to the bounding box of the given geometries in the vector data cube. For raster data, all pixels inside the bounding box that do not intersect with any of the polygons will be set to no data (`null`). Empty geometries are ignored.",
+          "type": "object",
+          "subtype": "datacube",
+          "dimensions": [
+            {
+              "type": "geometry"
+            }
+          ]
+        },
+        {
+          "title": "No filter",
+          "description": "Don't filter spatially. All data is included in the data cube.",
+          "type": "null"
+        }
+      ]
+    },
+    {
+      "name": "year",
+      "description": "Map year, an integer. Valid from 2021 onwards.",
+      "schema": {
+        "type": "integer",
+        "minimum": 2021,
+        "examples": [
+          2026
+        ]
+      }
+    }
+  ],
+  "experimental": true
+}
