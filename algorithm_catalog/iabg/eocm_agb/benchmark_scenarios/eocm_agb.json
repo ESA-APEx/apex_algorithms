@@ -1,0 +1,58 @@
+[
+    {
+        "id": "eocm_agb",
+        "type": "openeo",
+        "description": "EOCM aboveground biomass (AGB) for a 3.5 km\u00b2 plantation test area in Vichada, Colombia, from Sentinel-1, Sentinel-2 and ALOS-2 features with a Random Forest model.",
+        "backend": "openeofed.dataspace.copernicus.eu",
+        "process_graph": {
+            "eocmagb1": {
+                "process_id": "eocm_agb",
+                "namespace": "https://raw.githubusercontent.com/eoiabg/eocm-agb-model/main/openeo_udp/eocm_agb.json",
+                "arguments": {
+                    "spatial_extent": {
+                        "type": "Polygon",
+                        "coordinates": [
+                            [
+                                [
+                                    -68.3091,
+                                    5.7946
+                                ],
+                                [
+                                    -68.29,
+                                    5.7949
+                                ],
+                                [
+                                    -68.2903,
+                                    5.7793
+                                ],
+                                [
+                                    -68.3091,
+                                    5.7797
+                                ],
+                                [
+                                    -68.3091,
+                                    5.7946
+                                ]
+                            ]
+                        ]
+                    },
+                    "temporal_extent": [
+                        "2025-12-09",
+                        "2026-01-10"
+                    ]
+                }
+            },
+            "saveresult1": {
+                "process_id": "save_result",
+                "arguments": {
+                    "data": {
+                        "from_node": "eocmagb1"
+                    },
+                    "format": "GTiff",
+                    "options": {}
+                },
+                "result": true
+            }
+        }
+    }
+]
