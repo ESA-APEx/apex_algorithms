@@ -14,6 +14,15 @@
     "description": "Detection of solar photovoltaic (PV) installations from Sentinel-2 L1C imagery. The service performs a cloud-free SLIC-based temporal mosaic of Sentinel-2 L1C bands (using Sentinel-2 L2A SCL for cloud masking), normalizes the 13-band composite with training-aligned z-score statistics (per-band mean and standard deviation), and then runs ONNX U-Net inference (256x256 chunks) inside an openEO UDF. Returns a binary 'solar_pv' band and a 'solar_pv_probability' band.",
     "cost_estimate": 0.1,
     "cost_unit": "platform credits per km\u00b2",
+    "degressive_license_price": [
+      { "min_area_km2": 0,       "max_area_km2": 10,        "credits_per_ha": 100 },
+      { "min_area_km2": 10,      "max_area_km2": 100,       "credits_per_ha": 30 },
+      { "min_area_km2": 100,     "max_area_km2": 1000,      "credits_per_ha": 5 },
+      { "min_area_km2": 1000,    "max_area_km2": 10000,     "credits_per_ha": 0.5 },
+      { "min_area_km2": 10000,   "max_area_km2": 100000,    "credits_per_ha": 0.05 },
+      { "min_area_km2": 100000,  "max_area_km2": 1000000,   "credits_per_ha": 0.01 },
+      { "min_area_km2": 1000000, "max_area_km2": 150000000, "credits_per_ha": 0.001 }
+    ],
     "keywords": [
       "Energy Production/Use",
       "Solar Energy Production/Use",
