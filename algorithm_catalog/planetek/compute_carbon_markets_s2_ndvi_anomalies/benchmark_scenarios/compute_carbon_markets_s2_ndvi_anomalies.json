@@ -1,0 +1,56 @@
+[
+  {
+    "id": "compute_carbon_markets_s2_ndvi_anomalies",
+    "type": "openeo",
+    "description": "Sentinel-2 NDVI anomalies test run (annual, 2025, Madagascar test area).",
+    "backend": "openeo.dataspace.copernicus.eu",
+    "process_graph": {
+      "computecarbonmarketss2ndvianomalies1": {
+        "process_id": "compute_carbon_markets_s2_ndvi_anomalies",
+        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/b1d41675a562d035579b574f11b976aec0b21c03/algorithm_catalog/planetek/compute_carbon_markets_s2_ndvi_anomalies/openeo_udp/compute_carbon_markets_s2_ndvi_anomalies.json",
+        "arguments": {
+          "aoi": {
+            "type": "FeatureCollection",
+            "features": [
+              {
+                "type": "Feature",
+                "properties": {},
+                "geometry": {
+                  "type": "Polygon",
+                  "coordinates": [
+                    [
+                      [
+                        49.29234,
+                        -18.048017
+                      ],
+                      [
+                        49.291112,
+                        -18.174675
+                      ],
+                      [
+                        49.399702,
+                        -18.17561
+                      ],
+                      [
+                        49.400853,
+                        -18.048945
+                      ],
+                      [
+                        49.29234,
+                        -18.048017
+                      ]
+                    ]
+                  ]
+                }
+              }
+            ]
+          },
+          "aoi_name": "Madagascar",
+          "observation_year": 2025
+        },
+        "result": true
+      }
+    },
+    "reference_data": {}
+  }
+]
