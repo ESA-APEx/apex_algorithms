@@ -93,6 +93,12 @@
       "href": "https://editor.openeo.org/?wizard=UDP&wizard%7Eprocess=bais2&wizard%7EprocessUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/developmentseed/bais2/openeo_udp/bais2.json&server=openeofed.dataspace.copernicus.eu"
     },
     {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "APEx Geospatial Explorer",
+      "href": "https://explorer.apex.esa.int/workflows/developmentseed/bais2"
+    },
+    {
       "rel": "service",
       "type": "application/json",
       "title": "CDSE openEO Federation",

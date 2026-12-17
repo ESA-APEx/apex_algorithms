@@ -1,3 +1,5 @@
+import argparse
+import json
 import logging
 import os
 import random
@@ -16,6 +18,18 @@ pytest_plugins = [
     "apex_algorithm_qa_tools.pytest.pytest_track_metrics",
     "apex_algorithm_qa_tools.pytest.pytest_upload_assets",
 ]
+
+
+def _parse_job_options(value: str) -> dict | None:
+    if not value or not value.strip():
+        return None
+    try:
+        options = json.loads(value)
+    except json.JSONDecodeError as e:
+        raise argparse.ArgumentTypeError(f"Invalid JSON for job options: {e}") from e
+    if not isinstance(options, dict):
+        raise argparse.ArgumentTypeError(f"Job options should be a JSON object, but got {value!r}")
+    return options
 
 
 def pytest_addoption(parser):
@@ -50,6 +64,13 @@ def pytest_addoption(parser):
         default=None,
         type=int,
         help="Maximum time in minutes a batch job is allowed to run before the test fails due to timeout.",
+    )
+    parser.addoption(
+        "--extra-job-options",
+        action="store",
+        default=None,
+        type=_parse_job_options,
+        help="JSON object with job options to merge into (and take precedence over) the job options of each benchmark scenario.",
     )
     parser.addoption(
         "--upload-benchmark-report",

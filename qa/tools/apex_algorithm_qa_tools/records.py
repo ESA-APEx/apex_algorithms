@@ -4,6 +4,8 @@ import json
 import logging
 from typing import Any, List
 
+import jsonschema
+
 from apex_algorithm_qa_tools.common import get_project_root
 
 _log = logging.getLogger(__name__)
@@ -16,6 +18,17 @@ def _get_ogc_record_schema(name: str) -> dict:
 
 def get_service_ogc_record_schema() -> dict:
     return _get_ogc_record_schema("record.json")
+
+
+def validate_service_ogc_record(record: dict) -> None:
+    jsonschema.validate(instance=record, schema=get_service_ogc_record_schema())
+    pricing = record["properties"].get("degressive_license_price")
+    for index, tier in enumerate(pricing["tiers"] if pricing is not None else []):
+        if tier["min_area_km2"] >= tier["max_area_km2"]:
+            raise jsonschema.ValidationError(
+                "min_area_km2 must be less than max_area_km2",
+                path=["properties", "degressive_license_price", "tiers", index],
+            )
 
 
 def get_platform_ogc_record_schema() -> dict:

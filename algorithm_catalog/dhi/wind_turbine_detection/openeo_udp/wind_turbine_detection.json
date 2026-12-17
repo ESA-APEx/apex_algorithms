@@ -124,7 +124,7 @@
   ],
   "default_job_options": {
     "max-executors": 20,
-    "python-memory": "4500m",
+    "executor-memoryOverhead": "5G",
     "executor-memory": "1g",
     "soft-errors": "true",
     "executor-cores": 1
