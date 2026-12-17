@@ -14,8 +14,8 @@ from apex_algorithm_qa_tools.records import (
     get_platform_ogc_records,
     get_provider_ogc_record_schema,
     get_provider_ogc_records,
-    get_service_ogc_record_schema,
     get_service_ogc_records,
+    validate_service_ogc_record,
 )
 
 
@@ -86,7 +86,7 @@ def test_service_record_validation(record):
     )
 
     ## Validate record against the service OGC record schema.
-    jsonschema.validate(instance=record["data"], schema=get_service_ogc_record_schema())
+    validate_service_ogc_record(record["data"])
 
     ## Validate if the links in the record is returning a 200 OK response.
     for link in record["data"].get("links", []):
@@ -174,7 +174,7 @@ def test_service_record_validation_rejects_malformed_certification_metadata(
     record["properties"]["certification"] = invalid_certification
 
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(instance=record, schema=get_service_ogc_record_schema())
+        validate_service_ogc_record(record)
 
 
 def test_service_record_validation_accepts_valid_certification_metadata():
@@ -184,4 +184,87 @@ def test_service_record_validation_accepts_valid_certification_metadata():
         "funding": "esa",
     }
 
-    jsonschema.validate(instance=record, schema=get_service_ogc_record_schema())
+    validate_service_ogc_record(record)
+
+
+def test_service_record_validation_accepts_optional_degressive_license_price():
+    record = deepcopy(get_service_ogc_records()[0]["data"])
+    record["properties"].pop("degressive_license_price", None)
+    validate_service_ogc_record(record)
+
+    record["properties"]["degressive_license_price"] = {
+        "tiers": [
+            {"min_area_km2": 0, "max_area_km2": 10, "credits_per_ha": 350},
+            {"min_area_km2": 10, "max_area_km2": 100, "credits_per_ha": 100},
+            {"min_area_km2": 100, "max_area_km2": 1000, "credits_per_ha": 10},
+        ]
+    }
+    validate_service_ogc_record(record)
+
+
+def test_service_record_validation_accepts_degressive_license_price_description():
+    record = deepcopy(get_service_ogc_records()[0]["data"])
+    record["properties"]["degressive_license_price"] = {
+        "tiers": [{"min_area_km2": 0, "max_area_km2": 10, "credits_per_ha": 350}],
+        "description": "## Terms\n\n- Example license term",
+    }
+    validate_service_ogc_record(record)
+
+
+def test_service_record_validation_rejects_non_string_degressive_license_price_description():
+    record = deepcopy(get_service_ogc_records()[0]["data"])
+    record["properties"]["degressive_license_price"] = {
+        "tiers": [{"min_area_km2": 0, "max_area_km2": 10, "credits_per_ha": 350}],
+        "description": 1,
+    }
+    with pytest.raises(jsonschema.ValidationError):
+        validate_service_ogc_record(record)
+
+
+@pytest.mark.parametrize(
+    "tiers",
+    [
+        [],
+        [{"min_area_km2": 0, "max_area_km2": 10}],
+        [{"min_area_km2": -1, "max_area_km2": 10, "credits_per_ha": 350}],
+        [{"min_area_km2": 0, "max_area_km2": 10, "credits_per_ha": -1}],
+        [{"min_area_km2": 0, "max_area_km2": 10, "credits_per_ha": 350, "currency": "credits"}],
+    ],
+)
+def test_service_record_validation_rejects_malformed_degressive_license_price(tiers):
+    record = deepcopy(get_service_ogc_records()[0]["data"])
+    record["properties"]["degressive_license_price"] = {"tiers": tiers}
+
+    with pytest.raises(jsonschema.ValidationError):
+        validate_service_ogc_record(record)
+
+
+@pytest.mark.parametrize("minimum,maximum", [(100, 10), (10, 10)])
+def test_service_record_validation_rejects_invalid_degressive_license_price_bounds(minimum, maximum):
+    record = deepcopy(get_service_ogc_records()[0]["data"])
+    record["properties"]["degressive_license_price"] = {
+        "tiers": [
+            {"min_area_km2": 0, "max_area_km2": 10, "credits_per_ha": 350},
+            {"min_area_km2": minimum, "max_area_km2": maximum, "credits_per_ha": 100},
+        ]
+    }
+
+    with pytest.raises(jsonschema.ValidationError, match="min_area_km2 must be less than max_area_km2") as exc:
+        validate_service_ogc_record(record)
+    assert list(exc.value.path) == ["properties", "degressive_license_price", "tiers", 1]
+
+
+@pytest.mark.parametrize(
+    "pricing",
+    [
+        [],
+        [{"min_area_km2": 0, "max_area_km2": 10, "credits_per_ha": 350}],
+        {},
+        {"tiers": [{"min_area_km2": 0, "max_area_km2": 10, "credits_per_ha": 350}], "extra": True},
+    ],
+)
+def test_service_record_validation_rejects_malformed_degressive_license_price_object(pricing):
+    record = deepcopy(get_service_ogc_records()[0]["data"])
+    record["properties"]["degressive_license_price"] = pricing
+    with pytest.raises(jsonschema.ValidationError):
+        validate_service_ogc_record(record)

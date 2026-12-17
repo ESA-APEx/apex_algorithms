@@ -32,11 +32,17 @@ class OpenEOBenchmarkRunner(BenchmarkRunner):
         )
         self._job = None
         self._results = None
+        self._job_options = scenario.job_options
+        extra_job_options = request.config.getoption("--extra-job-options")
+        if extra_job_options:
+            _log.info(f"Merging extra job options {extra_job_options!r} into {self._job_options!r}")
+            self._job_options = {**(self._job_options or {}), **extra_job_options}
 
     def create_job(self):
         self._job = create_openeo_job(
             connection=self._connection,
             scenario=self.scenario,
+            job_options=self._job_options
         )
 
     def run_job(self, *, max_minutes: int | None):

@@ -87,11 +87,11 @@ def create_openeo_connection(*, backend: str, origin: str | None = None) -> open
     return connection
 
 
-def create_openeo_job(*, connection, scenario):
+def create_openeo_job(*, connection, scenario, job_options = None):
     return connection.create_job(
         process_graph=scenario.process_graph,
         title=f"APEx benchmark {scenario.id}",
-        additional=scenario.job_options,
+        additional=job_options or scenario.job_options,
     )
 
 
