@@ -1,0 +1,91 @@
+{
+  "id": "compute_carbon_markets_ndvi",
+  "type": "Feature",
+  "conformsTo": [
+    "https://www.opengis.net/spec/ogcapi-records-1/1.0/req/record-core",
+    "https://apex.esa.int/core/openeo-udp"
+  ],
+  "geometry": null,
+  "properties": {
+    "created": "2026-10-06T00:00:00Z",
+    "updated": "2026-10-06T00:00:00Z",
+    "type": "service",
+    "title": "Carbon Markets NDVI",
+    "description": "Computes NDVI over a feature collection and time range.",
+    "cost_estimate": 0,
+    "cost_unit": "platform credits per km\u00b2 per observation",
+    "keywords": [
+      "Vegetation",
+      "Normalized Difference Vegetation Index (NDVI)"
+    ],
+    "contacts": [
+      {
+        "name": "Daniele Mastrapasqua",
+        "position": "Software Engineer",
+        "organization": "Planetek",
+        "roles": [
+          "implementor",
+          "principal investigator"
+        ]
+      }
+    ],
+    "themes": [
+      {
+        "concepts": [
+          {
+            "id": "Vegetation"
+          },
+          {
+            "id": "Normalized Difference Vegetation Index (NDVI)"
+          }
+        ],
+        "scheme": "https://gcmd.earthdata.nasa.gov/kms/concepts/concept_scheme/sciencekeywords"
+      }
+    ],
+    "formats": [
+      {
+        "name": "GeoTiff"
+      }
+    ],
+    "license": "Other"
+  },
+  "linkTemplates": [],
+  "links": [
+    {
+      "rel": "application",
+      "type": "application/vnd.openeo+json;type=process",
+      "title": "openEO Process Definition",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/53136e1216774a2e30c13ca0e88e38ce08aeaf31/algorithm_catalog/planetek/compute_carbon_markets_ndvi/openeo_udp/compute_carbon_markets_ndvi.json"
+    },
+    {
+      "rel": "service",
+      "type": "application/json",
+      "title": "CDSE openEO federation",
+      "href": "https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "platform",
+      "type": "application/json",
+      "title": "CDSE",
+      "href": "../../../../platform_catalog/cdse_openeo_federation.json"
+    },
+    {
+      "rel": "provider",
+      "type": "application/json",
+      "title": "Planetek",
+      "href": "../../record.json"
+    },
+    {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "OpenEO Web Editor",
+      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=computecarbonmarketsndvi&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/ed89c451ad17f663129e3c7be1facbf862c77560/algorithm_catalog/planetek/compute_carbon_markets_ndvi/openeo_udp/compute_carbon_markets_ndvi.json&server=https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "thumbnail",
+      "type": "image/png",
+      "title": "Thumbnail image",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/8e16f93110216830ffb3c74e794c9a0a032402a8/algorithm_catalog/planetek/compute_carbon_markets_ndvi/records/thumbnail.png"
+    }
+  ]
+}
