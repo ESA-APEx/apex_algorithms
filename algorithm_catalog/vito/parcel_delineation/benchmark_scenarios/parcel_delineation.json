@@ -10,10 +10,10 @@
         "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/e42aebde2a133168bd88430a3dac8122743bd8c9/algorithm_catalog/vito/parcel_delineation/openeo_udp/parcel_delineation.json",
         "arguments": {
           "spatial_extent": {
-            "west": 5.0,
-            "south": 51.2,
-            "east": 5.1,
-            "north": 51.3
+            "west": 4.691821,
+            "south": 51.025807,
+            "east": 5.408179,
+            "north": 51.474193
           },
           "temporal_extent": [
             "2021-01-01",

@@ -10,10 +10,10 @@
         "namespace": "https://raw.githubusercontent.com/WorldCereal/worldcereal-classification/refs/tags/worldcereal_crop_extent_v3.1.0/scripts/udp/worldcereal_crop_extent.json",
         "arguments": {
           "spatial_extent": {
-            "west": 664200,
-            "east": 664400,
-            "south": 5611334,
-            "north": 5611534,
+            "west": 654300,
+            "east": 674300,
+            "south": 5601434,
+            "north": 5621434,
             "crs": "EPSG:32631",
             "srs": "EPSG:32631"
           },

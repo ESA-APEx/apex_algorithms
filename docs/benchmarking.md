@@ -12,6 +12,46 @@ following certain benchmark scenarios in order to:
 
 ## Algorithm and benchmark definitions
 
+### VITO catalogue cost estimates
+
+The following VITO estimates use a single completed run from the supplied
+December 2026 benchmark data, on the backend specified by the scenario. Rates
+are total credits divided by the run's area.
+
+| Algorithm | Run area (km²) | Credits | Catalogue estimate |
+|---|---:|---:|---:|
+| cropsar1d | 25 | 423 | 16.92 credits/km² |
+| cropsar2d | 100 | 767 | 7.67 credits/km² |
+| parcel_delineation | 2,499.947 | 61 | 0.0244 credits/km² |
+| phenology | 100 | 5 | 0.05 credits/km² |
+| random_forest_firemapping | 399.998 | 38 | 0.095 credits/km² |
+| sentinel1_soil_moisture | 100 | 10 | 0.1 credits/km² |
+| worldcereal_crop_extent | 400.016 | 81 | 0.2025 credits/km² |
+| worldcereal_crop_type | 400.016 | 95 | 0.2375 credits/km² |
+| worldcover_statistics | 2,499.947 | 4 | 0.0016 credits/km² |
+
+These are indicative rather than guaranteed prices. Minimum job charges,
+area, dates, input data, backend and algorithm version can change the cost.
+The supplied run data does not establish that all job parameters match the
+catalogue scenarios. Per-area rates can differ substantially at smaller
+areas due to minimum charges and other overheads. Estimates without
+sufficiently relevant run data have not been changed.
+
+### VITO benchmark extents
+
+The CropSAR 1D and 2D scenarios cover approximately 25 and 100 km²,
+respectively; phenology covers approximately 100 km², parcel delineation and
+WorldCover statistics each cover approximately 2,500 km², and each
+WorldCereal scenario covers a 20 km by 20 km projected area. These sizes are
+based on completed runs in the supplied December 2026 benchmark data, but
+the new extents themselves have not been run. Other scenario extents remain
+unchanged when the available runs do not justify a larger area.
+
+The existing reference outputs for these seven scenarios describe their former
+extents. They must be regenerated for the new inputs before reference
+comparisons can pass; the benchmarking runner continues to perform those
+comparisons. External health-check configuration is unchanged.
+
 ### Algorithm definitions
 
 An APEx algorithm is defined as an openEO process definition

@@ -12,8 +12,8 @@
         "type": "service",
         "title": "CropSAR 1D",
         "description": "CropSAR 1D is a biophysical parameter retrieval algorithm that estimates the Fraction of Absorbed Photosynthetically Active Radiation (FAPAR) for agricultural crops using Sentinel-1 and Sentinel-2 satellite data. ",
-        "cost_estimate": 45,
-        "cost_unit": "platform credits",
+        "cost_estimate": 16.92,
+        "cost_unit": "platform credits per km\u00b2",
         "keywords": [
             "Agriculture",
             "Vegetation",

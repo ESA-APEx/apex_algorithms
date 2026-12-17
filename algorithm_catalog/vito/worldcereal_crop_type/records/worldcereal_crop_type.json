@@ -12,7 +12,7 @@
     "type": "service",
     "title": "ESA worldcereal global crop type detector",
     "description": "A crop type detection algorithm for global use on a limited number of crop types. Detects crops at 10m resolution. The maximum area for a single job is 20x20km.",
-    "cost_estimate": 0.1,
+    "cost_estimate": 0.2375,
     "cost_unit": "platform credits per km\u00b2",
     "keywords": [
       "Agriculture",
