@@ -1,6 +1,6 @@
 apex-algorithm-qa-tools
 httpx>=0.27.0
-openeo @ git+https://github.com/Open-EO/openeo-python-client.git@compare-parquet-csv-job-results
+openeo @ https://github.com/Open-EO/openeo-python-client/archive/refs/heads/compare-parquet-csv-job-results.zip
 ogc-api-processes-client>=0.6.0
 pytest>=8.2.0
 requests>=2.32.0
