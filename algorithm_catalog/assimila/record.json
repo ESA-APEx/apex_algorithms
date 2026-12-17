@@ -1,0 +1,68 @@
+{
+  "id": "assimila",
+  "type": "Feature",
+  "conformsTo": [
+    "https://www.opengis.net/spec/ogcapi-records-1/1.0/req/record-core"
+  ],
+  "properties": {
+    "created": "2026-10-06T00:00:00Z",
+    "updated": "2026-12-10T00:00:00Z",
+    "type": "algorithm_provider",
+    "title": "Assimila",
+    "description": "Assimila combines quantitative Earth Observation and environmental modelling to turn satellite and climate data into information people can use. Its work includes monitoring crops, assessing climate risks and developing indicators for nature finance. Assimila uses openEO to build scalable geospatial workflows. As part of the ESA-funded LEON project, Assimila developed reproducible and verifiable indicators for applications such as forest monitoring, deforestation detection, biodiversity assessment and natural capital accounting.",
+    "keywords": [],
+    "language": {
+      "code": "en-GB",
+      "name": "English (United Kingdom)"
+    },
+    "languages": [
+      {
+        "code": "en-GB",
+        "name": "English (United Kingdom)"
+      }
+    ],
+    "contacts": [
+      {
+        "name": "Assimila",
+        "emails": [
+          {
+            "value": "info@assimila.eu"
+          }
+        ],
+        "links": [
+          {
+            "href": "https://www.assimila.earth",
+            "type": "text/html",
+            "title": "Assimila website",
+            "rel": "website"
+          }
+        ]
+      }
+    ],
+    "themes": [],
+    "acl": {
+      "admin": ["@assimila.eu", "@vito.be"]
+    }
+  },
+  "linkTemplates": [],
+  "links": [
+    {
+      "rel": "website",
+      "type": "text/html",
+      "title": "Assimila",
+      "href": "https://www.assimila.earth"
+    },
+    {
+      "rel": "logo-light",
+      "type": "image/png",
+      "title": "Logo",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/LEON-P6/algorithm_catalog/assimila/images/Assimila-Logo-White-Lg.png"
+    },
+    {
+      "rel": "logo-dark",
+      "type": "image/png",
+      "title": "Logo",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/LEON-P6/algorithm_catalog/assimila/images/Assimila-Logo-Lg.png"
+    }
+  ]
+}
