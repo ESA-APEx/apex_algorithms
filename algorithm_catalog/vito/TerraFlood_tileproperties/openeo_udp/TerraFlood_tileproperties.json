@@ -1,0 +1,244 @@
+{
+  "process_graph": {
+    "dateshift1": {
+      "process_id": "date_shift",
+      "arguments": {
+        "date": {
+          "from_parameter": "flood_date"
+        },
+        "unit": "day",
+        "value": 1
+      }
+    },
+    "loadcollection1": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "VH",
+          "VV"
+        ],
+        "id": "SENTINEL1_GRD_SIGMA0",
+        "properties": {
+          "sat:orbit_state": {
+            "process_graph": {
+              "eq1": {
+                "process_id": "eq",
+                "arguments": {
+                  "x": {
+                    "from_parameter": "value"
+                  },
+                  "y": {
+                    "from_parameter": "orbit_direction"
+                  }
+                },
+                "result": true
+              }
+            }
+          }
+        },
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": [
+          {
+            "from_parameter": "flood_date"
+          },
+          {
+            "from_node": "dateshift1"
+          }
+        ]
+      }
+    },
+    "applyneighborhood1": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection1"
+        },
+        "overlap": [
+          {
+            "dimension": "x",
+            "value": 0,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 0,
+            "unit": "px"
+          }
+        ],
+        "process": {
+          "process_graph": {
+            "runudf1": {
+              "process_id": "run_udf",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"Calculate tile thresholds and statistics for a Sentinel-1 neighborhood.\"\"\"\n\nimport logging\nimport numpy as np\nimport xarray\nfrom scipy.signal import argrelextrema\nfrom typing import Dict\n# from matplotlib import pyplot as plt\n\nlogger = logging.getLogger(\"terraflood.tileproperties\")\n\ndef get_tile_stats(band, t_min=-40, t_max=-5):\n    t = apply_ki(band.ravel(), t_min=t_min, t_max=t_max, valley_search=\"strict\")\n    t_masked = apply_ki(band.ravel(), t_min=t_min, t_max=t_max, range_min=t_min-5, range_max=t_max+5, valley_search=\"strict\")\n    t_relaxed = apply_ki(band.ravel(), t_min=t_min, t_max=t_max, valley_search=\"relaxed\")\n    t_relaxed_masked = apply_ki(band.ravel(), t_min=t_min, t_max=t_max, range_min=t_min-5, range_max=t_max+5, valley_search=\"relaxed\")\n    m = np.nanmean(band)\n    s = get_std(band)\n    return t, t_masked, t_relaxed, t_relaxed_masked, m, s\n\n\ndef to_db(image):\n    return 10 * np.log10(image)\n\n\ndef find_valley_strict(x, y):\n    \"\"\" Find x-values for which y is a local minimum value. Only true local minima (between two local maxima) are returned.\"\"\"\n    valleys = []\n    x_local_max = x[argrelextrema(y, np.greater)]\n    x_local_min = x[argrelextrema(y, np.less)]\n    for m in x_local_min:\n        if (np.sum(x_local_max < m) >= 1) & (np.sum(x_local_max > m) >= 1):\n            valleys.append(m)\n    return valleys \n    \n    \ndef find_valley_relaxed(x, y):\n    \"\"\" Find x-values for which y is a local minimum value. Edge values (5 first/last values) are not considered.\n    Local minima not surrounded by 2 local maxima are also added if they have significant slopes.\"\"\"\n    valleys = []\n    i_local_min = argrelextrema(y, np.less)[0]\n    x_local_max = x[argrelextrema(y, np.greater)]\n    # add only local minima that are between two local maxima\n    y_range = np.max(y) - np.min(y) # temp\n    for i_m in i_local_min:\n        m = x[i_m]\n        if i_m < 5 or i_m > len(y) - 6: # skip if too close to edge\n            continue\n        if (np.sum(x_local_max < m) >= 1) & (np.sum(x_local_max > m) >= 1): # add if between to local maxima\n            valleys.append(m)\n            continue\n        slopes = np.array([y[i_m] - y[i_m-5], y[i_m+5] - y[i_m]])/y_range # also add if not between local maxima but significant slopes\n        if np.max(abs(slopes)) > 0.001:\n            valleys.append(m)\n    return valleys\n\n\ndef apply_ki(image, accuracy=100, t_min=-50.0, t_max=5.0, range_min=-50.0, range_max=5.0, valley_search=\"strict\", fig_filename=None):\n    \"\"\"Select threshold according to Kittler & Illingworth\n    \n    Inputs:\n    image: nd array\n        Array of pixel values.\n    accuracy: int(default=200)\n        Number of bins to construct histogram.\n    fig_filename: str or None (default=None)\n        If not None, a plot of the cost function is saved to the specified path\n    Outputs:\n    t: float\n        Threshold value\n    \"\"\"\n    if not isinstance(image, np.ndarray):\n        image = np.asarray(image)\n    image = image[(image >= range_min) & (image <= range_max)]\n    # Histogram    \n    h, bin_edges = np.histogram(image[~np.isnan(image)], bins=accuracy, density=True)\n    bin_width = bin_edges[1]-bin_edges[0]\n    g = np.arange(bin_edges[0]+bin_width/2.0, bin_edges[-1], bin_width) # candidate threshold values\n    g_pos = g - np.min(g)\n    g01 = g_pos / np.max(g_pos) # g normalized to [0, 1]\n    \n    # Cost function and threshold\n    c = np.cumsum(h)\n    m = np.cumsum(h * g01)\n    s = np.cumsum(h * g01**2)\n    cb = c[-1] - c\n    mb = m[-1] - m\n    sb = s[-1] - s\n    c[c == 0] = 1e-9\n    cb[cb == 0] = 1e-9\n    var_f = s/c - (m/c)**2\n    if np.any(var_f < 0):\n        var_f[var_f < 0] = 0\n    sigma_f = np.sqrt(var_f)\n    var_b = sb/cb - (mb/cb)**2\n    if np.any(var_b < 0):\n        var_b[var_b < 0] = 0\n    sigma_b = np.sqrt(var_b)\n    p = c / c[-1]\n    sigma_f[sigma_f == 0] = 1e-9\n    sigma_b[sigma_b == 0] = 1e-9\n    # cost function\n    j = p * np.log(sigma_f) + (1-p)*np.log(sigma_b) - p*np.log(p) - (1-p)*np.log(1-p+1e-9)\n    j[~np.isfinite(j)] = np.nan\n    # find local minima ('valleys')\n    g_v = np.array(find_valley_strict(g, j)) if valley_search == \"strict\" else np.array(find_valley_relaxed(g, j))\n    g_v = g_v[(g_v > t_min) & (g_v < t_max)]\n    if len(g_v) == 0:\n        t = np.nan\n    elif len(g_v) == 1:\n        t = g_v[0]\n    else: # take lowest valley\n        g_v_j = j[np.isin(g, g_v)]\n        t = g_v[np.argmin(g_v_j)]\n    # # plot\n    # if fig_filename:\n    #     fig, ax = plt.subplots(2, 1)\n    #     ax[0].plot(g, j, color='k')\n    #     if np.isfinite(t):\n    #         ax[0].plot([t, t], [np.nanmin(j), np.nanmax(j)], 'r')\n    #     ax[1].bar(g, h)\n    #     if np.isfinite(t):\n    #         ax[1].plot([t, t], [0, np.nanmax(h)], 'r')\n    #     plt.savefig(fig_filename)\n    #     plt.close(fig)\n    # Return\n    return t\n\n\ndef get_std(tile):\n    \"\"\" Get std of 4 subtile means. \"\"\"\n    tr, tc = tile.shape\n    mu1 = np.nanmean(tile[0:tr//2, 0:tc//2])\n    mu2 = np.nanmean(tile[0:tr//2, tc//2:])\n    mu3 = np.nanmean(tile[tr//2:, 0:tc//2])\n    mu4 = np.nanmean(tile[tr//2:, tc//2:])\n    return np.std([mu1, mu2, mu3, mu4]) \n    \n    \ndef apply_datacube(cube: xarray.DataArray, context: Dict) -> xarray.DataArray:\n    \"\"\" Main function. Input cube should contain S1 data for a single date. \"\"\"\n\n    cubearray = cube\n    try:\n        ## get the array\n        cubearray_bounds = [cubearray.x.values[0], cubearray.y.values[0], cubearray.x.values[-1], cubearray.y.values[-1]]\n        data = (np.isnan(cubearray).sum().item() / cubearray.size * 100, cubearray_bounds, cubearray.bands.values)\n        logger.info(\"ULOGGING TP: cubearray (%s): %s\", cubearray.shape, data)\n        \n        ## shortcut for nan patches # TODO skip if any is NaN ?!\n        b0_finite_frac = np.isfinite(cubearray[0]).sum().item() / cubearray[0].size\n        if b0_finite_frac < 0.5:\n            _, nr, nc = cubearray.shape\n            logger.info(\n                \"ULOGGING TP: less than half of patch valid, skipping: %s%% valid, bounds=%s\",\n                b0_finite_frac * 100,\n                cubearray_bounds,\n            )\n            t, t_m, t_r, t_rm, m, s = [np.nan, np.nan], [np.nan, np.nan], [np.nan, np.nan], [np.nan, np.nan], [np.nan, np.nan], [np.nan, np.nan] # TODO check how nan propagates     \n            result = np.array([np.ones((nr, nc)) * el for l in [t, t_m, t_r, t_rm, m, s] for el in l])\n            result_xarray = xarray.DataArray(result, dims=[\"bands\", \"y\", \"x\"],\n                                             coords=dict(bands=[\"{}_{}\".format(tag, pol) for tag in [\"T\", \"T_masked\", \"T_relaxed\", \"T_relaxed_masked\", \"avg\", \"std\"] for pol in cubearray.bands.values],\n                                                         x=cubearray.coords[\"x\"], \n                                                         y=cubearray.coords[\"y\"]))\n            return result_xarray # return dummy data\n    \n        ## convert to np array in db\n        inputarray = to_db(cubearray.values)\n\n        ## calculate threshold & tile vars\n        try:\n            tile_stats = []\n            for i_b, band in enumerate(inputarray):\n                t_min, t_max = (-25, -5) if cubearray.bands.values[i_b] == \"VV\" else (-35, -10) if cubearray.bands.values[i_b] == \"VH\" else (-35, -5)\n                tile_stats.append(get_tile_stats(band, t_min=t_min, t_max=t_max))\n            t, t_m, t_r, t_rm, m, s = zip(*tile_stats)\n            logger.info(\"ULOGGING TP: result thresholding: %s\", [t, t_m, t_r, t_rm, m, s])\n        except Exception:\n            logger.exception(\"ULOGGING TP: Error getting tile stats\")\n            t, t_m, t_r, t_rm, m, s = [99, 99], [99, 99], [99, 99], [99, 99], [99, 99], [-99, -99]         \n\n        ## transform result into an xarray\n        try:\n            _, nr, nc = cubearray.shape\n            result = np.array([np.ones((nr, nc)) * el for l in [t, t_m, t_r, t_rm, m, s] for el in l])\n            result_xarray = xarray.DataArray(result, dims=[\"bands\", \"y\", \"x\"],\n                                             coords=dict(bands=[\"{}_{}\".format(tag, pol) for tag in [\"T\", \"T_masked\", \"T_relaxed\", \"T_relaxed_masked\", \"avg\", \"std\"] for pol in cubearray.bands.values],\n                                                         x=cubearray.coords[\"x\"], \n                                                         y=cubearray.coords[\"y\"]))\n            # result_xarray = result_xarray \\\n            #     .expand_dims(\"bands\", 0).assign_coords(bands=[\"prediction\"])\n            logger.info(\"ULOGGING TP: result_xarray (%s)\", result_xarray.shape)\n        except Exception:\n            logger.exception(\"ULOGGING TP: Error converting result to xarray\")\n            result = np.array([np.ones((nr, nc)) * el for l in [t, t_m, t_r, t_rm, m, s] for el in l]) # type: ignore\n            result_xarray = xarray.DataArray(result, dims=[\"bands\", \"y\", \"x\"],\n                                             coords=dict(bands=[\"{}_{}\".format(tag, pol) for tag in [\"T\", \"T_masked\", \"T_relaxed\", \"T_relaxed_masked\", \"avg\", \"std\"] for pol in cubearray.bands.values],\n                                                         x=cubearray.coords[\"x\"], \n                                                         y=cubearray.coords[\"y\"]))\n\n        ## Keep output dimensions in the order expected by the process graph.\n        try:\n            result_xarray = result_xarray.transpose(\"bands\", \"y\", \"x\")\n            logger.info(\"ULOGGING TP: result_xarray_final (%s)\", result_xarray.shape)\n        except Exception:\n            logger.exception(\"ULOGGING TP: Error ordering result dimensions\")\n            return xarray.DataArray(\n                data=np.ones((2, 256, 256)) * -1,\n                dims=[\"bands\", \"y\", \"x\"],\n            ) # return dummy data\n        return result_xarray\n    except Exception:\n        logger.exception(\"ULOGGING TP: Error in UDF\")\n        return xarray.DataArray(\n            data=np.ones((2, 256, 256)) * -1,\n            dims=[\"bands\", \"y\", \"x\"],\n        ) # return dummy data"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "t",
+            "value": "P1D"
+          },
+          {
+            "dimension": "x",
+            "value": 256,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 256,
+            "unit": "px"
+          }
+        ]
+      }
+    },
+    "renamelabels1": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "applyneighborhood1"
+        },
+        "dimension": "bands",
+        "target": [
+          "T_VH",
+          "T_VV",
+          "T_masked_VH",
+          "T_masked_VV",
+          "T_relaxed_VH",
+          "T_relaxed_VV",
+          "T_relaxed_masked_VH",
+          "T_relaxed_masked_VV",
+          "avg_VH",
+          "avg_VV",
+          "std_VH",
+          "std_VV"
+        ]
+      }
+    },
+    "loadurl1": {
+      "process_id": "load_url",
+      "arguments": {
+        "format": "GeoJSON",
+        "url": "https://raw.githubusercontent.com/Pratichhya/Pratichhya.github.io/master/content/test_fields.geojson"
+      }
+    },
+    "aggregatespatial1": {
+      "process_id": "aggregate_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "renamelabels1"
+        },
+        "geometries": {
+          "from_node": "loadurl1"
+        },
+        "reducer": {
+          "process_graph": {
+            "mean1": {
+              "process_id": "mean",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      },
+      "result": true
+    }
+  },
+  "id": "TerraFlood_tileproperties",
+  "description": "Computes full-scene per-tile statistics using public GeoJSON tile geometries.",
+  "parameters": [
+    {
+      "name": "spatial_extent",
+      "description": "Full-scene imagery bounding box including CRS, covering the public tile geometries.",
+      "schema": {
+        "type": "object",
+        "subtype": "bounding-box",
+        "required": [
+          "west",
+          "south",
+          "east",
+          "north"
+        ],
+        "properties": {
+          "west": {
+            "type": "number",
+            "description": "West (lower left corner, coordinate axis 1)."
+          },
+          "south": {
+            "type": "number",
+            "description": "South (lower left corner, coordinate axis 2)."
+          },
+          "east": {
+            "type": "number",
+            "description": "East (upper right corner, coordinate axis 1)."
+          },
+          "north": {
+            "type": "number",
+            "description": "North (upper right corner, coordinate axis 2)."
+          },
+          "crs": {
+            "description": "Coordinate reference system of the extent, specified as as [EPSG code](http://www.epsg-registry.org/) or [WKT2 CRS string](http://docs.opengeospatial.org/is/18-010r7/18-010r7.html). Defaults to `4326` (EPSG code 4326) unless the client explicitly requests a different coordinate reference system.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "subtype": "epsg-code",
+                "title": "EPSG Code",
+                "minimum": 1000
+              },
+              {
+                "type": "string",
+                "subtype": "wkt2-definition",
+                "title": "WKT2 definition"
+              }
+            ],
+            "default": 4326
+          }
+        }
+      },
+      "default": {
+        "west": 570131.0,
+        "south": 451405.0,
+        "east": 905491.0,
+        "north": 835405.0,
+        "crs": 3812
+      },
+      "optional": true
+    },
+    {
+      "name": "flood_date",
+      "description": "Sentinel-1 acquisition date. A one-day window starting here is used.",
+      "schema": {
+        "type": "string",
+        "subtype": "date",
+        "format": "date"
+      },
+      "default": "2025-12-27",
+      "optional": true
+    },
+    {
+      "name": "orbit_direction",
+      "description": "Sentinel-1 orbit direction.",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "ascending",
+          "descending"
+        ]
+      },
+      "default": "descending",
+      "optional": true
+    }
+  ]
+}

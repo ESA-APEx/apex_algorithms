@@ -1,0 +1,41 @@
+{
+  "id": "terrafloodmap",
+  "type": "openeo",
+  "description": "TerraFloodMap example over the default Belgian area and flood date.",
+  "backend": "openeo.terrascope.be",
+  "process_graph": {
+    "terrafloodmap1": {
+      "process_id": "TerraFloodMap",
+      "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/vito/terrafloodmap/openeo_udp/TerraFloodMap.json",
+      "arguments": {
+        "spatial_extent": {
+          "west": 591507.84,
+          "south": 710094.42,
+          "east": 593448.74,
+          "north": 732420.32,
+          "crs": 3812
+        },
+        "flood_date": "2023-11-24",
+        "orbit_direction": "descending",
+        "threshold_vv": -15.69424340706585,
+        "threshold_vh": -22.873641947919275
+      }
+    },
+    "saveresult1": {
+      "process_id": "save_result",
+      "arguments": {
+        "data": {
+          "from_node": "terrafloodmap1"
+        },
+        "format": "GTiff",
+        "options": {}
+      },
+      "result": true
+    }
+  },
+  "job_options": {
+    "udf-dependency-archives": [
+      "https://s3.waw3-1.cloudferro.com/swift/v1/project_dependencies/scikit-image_scikit-learn.zip#scikit"
+    ]
+  }
+}

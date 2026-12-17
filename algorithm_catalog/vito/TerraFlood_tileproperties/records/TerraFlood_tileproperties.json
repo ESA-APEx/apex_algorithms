@@ -1,0 +1,106 @@
+{
+  "id": "terrafloodmap",
+  "type": "Feature",
+  "conformsTo": [
+    "https://www.opengis.net/spec/ogcapi-records-1/1.0/req/record-core",
+    "https://apex.esa.int/core/openeo-udp"
+  ],
+  "geometry": null,
+  "properties": {
+    "created": "2026-12-16T00:00:00Z",
+    "updated": "2026-12-16T00:00:00Z",
+    "type": "service",
+    "title": "TerraFloodMap",
+    "description": "Maps flood extent for a selected area and Sentinel-1 flood acquisition. It compares post-event and automatically selected reference imagery using VV and VH backscatter thresholds, and incorporates permanent water, vegetation, flood probability, flood depth, and elevation data.",
+    "keywords": [
+      "Floods",
+      "Natural Hazards",
+      "Sentinel-1",
+      "Radar"
+    ],
+    "language": {
+      "code": "en-US",
+      "name": "English (United States)"
+    },
+    "languages": [
+      {
+        "code": "en-US",
+        "name": "English (United States)"
+      }
+    ],
+    "contacts": [
+      {
+        "name": "VITO",
+        "links": [
+          {
+            "href": "https://www.vito.be/",
+            "title": "VITO Website",
+            "rel": "about",
+            "type": "text/html"
+          }
+        ],
+        "contactInstructions": "SEE WEBSITE",
+        "roles": [
+          "processor"
+        ]
+      }
+    ],
+    "themes": [
+      {
+        "concepts": [
+          {
+            "id": "FLOODS"
+          },
+          {
+            "id": "SENTINEL-1"
+          }
+        ],
+        "scheme": "https://gcmd.earthdata.nasa.gov/kms/concepts/concept_scheme/sciencekeywords"
+      }
+    ],
+    "formats": [
+      {
+        "name": "GeoTIFF"
+      }
+    ]
+  },
+  "linkTemplates": [],
+  "links": [
+    {
+      "rel": "application",
+      "type": "application/vnd.openeo+json;type=process",
+      "title": "openEO Process Definition",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/vito/terrafloodmap/openeo_udp/TerraFloodMap.json"
+    },
+    {
+      "rel": "service",
+      "type": "application/json",
+      "title": "Terrascope openEO backend",
+      "href": "https://openeo.terrascope.be/openeo"
+    },
+    {
+      "rel": "platform",
+      "type": "application/json",
+      "title": "Terrascope",
+      "href": "../../../../platform_catalog/terrascope.json"
+    },
+    {
+      "rel": "provider",
+      "type": "application/json",
+      "title": "VITO",
+      "href": "../../record.json"
+    },
+    {
+      "rel": "notebook",
+      "type": "application/x-ipynb+json",
+      "title": "TerraFloodMap execution example",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/vito/terrafloodmap/notebooks/terrafloodmap.ipynb"
+    },
+    {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "OpenEO Web Editor",
+      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=TerraFloodMap&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/vito/terrafloodmap/openeo_udp/TerraFloodMap.json&server=https://openeo.terrascope.be"
+    }
+  ]
+}
