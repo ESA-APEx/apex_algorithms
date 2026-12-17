@@ -24,7 +24,6 @@
       { "min_area_km2": 1000000, "max_area_km2": 150000000, "credits_per_ha": 0.001 }
     ],
     "keywords": [
-    "keywords": [
       "Energy Production/Use",
       "Solar Energy Production/Use",
       "Sentinel-2"
