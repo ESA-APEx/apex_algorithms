@@ -153,6 +153,12 @@
       "type": "text/html",
       "title": "BON in a Box: Species Distribution Model (SDM)",
       "href": "https://boninabox.geobon.org/indicator?i=SDM"
+    },
+    {
+      "rel": "thumbnail",
+      "type": "image/png",
+      "title": "Thumbnail image",
+      "href": "https://raw.githubusercontent.com/EmileSonneveld/apex_algorithms/refs/heads/mcgill_max_ent/algorithm_catalog/mcgill/max_ent/records/thumbnail.png"
     }
   ]
 }
