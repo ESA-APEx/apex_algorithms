@@ -1,0 +1,94 @@
+{
+  "id": "compute_carbon_markets_landscape_diversity",
+  "type": "Feature",
+  "conformsTo": [
+    "https://www.opengis.net/spec/ogcapi-records-1/1.0/req/record-core",
+    "https://apex.esa.int/core/openeo-udp"
+  ],
+  "geometry": null,
+  "properties": {
+    "created": "2026-12-16T00:00:00Z",
+    "updated": "2026-12-18T00:00:00Z",
+    "type": "service",
+    "title": "Carbon Markets Sentinel-2 Landscape Diversity",
+    "description": "Measures how varied the vegetation signal is around every pixel of a user-defined area, and how it changed between a baseline year and a target year, for one vegetation index (NDVI or EVI). For each of the two years, Sentinel-2 L2A scenes (cloud cover <= 50%, SCL vegetation, bare soil and water only) give an annual median of the index (at least 12 valid days over 9 months). Rao's Q measures its heterogeneity in a 3x3 window. The changes of the index and of Rao's Q (target_year minus baseline_year) are classified into the Landscape Heterogeneity Change Index (LHCI): greening, potential diversification, potential disturbance, potential degradation. These are spectral indicators, not a direct measure of biodiversity. Outputs: a main product (LHCI and a quality flag of the two annual medians) and an intermediate product (Rao's Q of both years, the changes of Rao's Q and of the index, and the valid days and months of both years).",
+    "cost_estimate": 0,
+    "cost_unit": "platform credits per km\u00b2 per observation",
+    "keywords": [
+      "Vegetation",
+      "Normalized Difference Vegetation Index (NDVI)",
+      "Sentinel-2",
+      "Land Use/Land Cover Change",
+      "Change Detection Services"
+    ],
+    "contacts": [
+      {
+        "name": "Valentina Palumbo",
+        "position": "Software Engineer",
+        "organization": "Planetek",
+        "roles": [
+          "implementor",
+          "principal investigator"
+        ]
+      }
+    ],
+    "themes": [
+      {
+        "concepts": [
+          {
+            "id": "Vegetation"
+          },
+          {
+            "id": "Normalized Difference Vegetation Index (NDVI)"
+          }
+        ],
+        "scheme": "https://gcmd.earthdata.nasa.gov/kms/concepts/concept_scheme/sciencekeywords"
+      }
+    ],
+    "formats": [
+      {
+        "name": "GeoTiff"
+      }
+    ],
+    "license": "Other"
+  },
+  "linkTemplates": [],
+  "links": [
+    {
+      "rel": "application",
+      "type": "application/vnd.openeo+json;type=process",
+      "title": "openEO Process Definition",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/f4c705ba910713b2daa8ff289ce16688aa77cc5c/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/openeo_udp/compute_carbon_markets_landscape_diversity.json"
+    },
+    {
+      "rel": "service",
+      "type": "application/json",
+      "title": "CDSE openEO federation",
+      "href": "https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "platform",
+      "type": "application/json",
+      "title": "CDSE",
+      "href": "../../../../platform_catalog/cdse_openeo_federation.json"
+    },
+    {
+      "rel": "provider",
+      "type": "application/json",
+      "title": "Planetek",
+      "href": "../../record.json"
+    },
+    {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "OpenEO Web Editor",
+      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=compute_carbon_markets_landscape_diversity&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/f4c705ba910713b2daa8ff289ce16688aa77cc5c/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/openeo_udp/compute_carbon_markets_landscape_diversity.json&server=https://openeofed.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "thumbnail",
+      "type": "image/png",
+      "title": "Thumbnail image",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/f4c705ba910713b2daa8ff289ce16688aa77cc5c/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/records/thumbnail.png"
+    }
+  ]
+}

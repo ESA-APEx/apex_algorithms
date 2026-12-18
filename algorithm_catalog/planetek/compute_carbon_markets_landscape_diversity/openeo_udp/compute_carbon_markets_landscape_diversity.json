@@ -1,0 +1,1118 @@
+{
+  "process_graph": {
+    "baseline_start": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          {
+            "from_parameter": "baseline_year"
+          },
+          "-01-01"
+        ]
+      }
+    },
+    "baseline_next_year": {
+      "process_id": "add",
+      "arguments": {
+        "x": {
+          "from_parameter": "baseline_year"
+        },
+        "y": 1
+      }
+    },
+    "baseline_end": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          {
+            "from_node": "baseline_next_year"
+          },
+          "-01-01"
+        ]
+      }
+    },
+    "load_baseline": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "B02",
+          "B04",
+          "B08",
+          "SCL"
+        ],
+        "id": "SENTINEL2_L2A",
+        "properties": {
+          "eo:cloud_cover": {
+            "process_graph": {
+              "lte1": {
+                "process_id": "lte",
+                "arguments": {
+                  "x": {
+                    "from_parameter": "value"
+                  },
+                  "y": 50.01
+                },
+                "result": true
+              }
+            }
+          }
+        },
+        "spatial_extent": {
+          "from_parameter": "aoi"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "baseline_start"
+          },
+          {
+            "from_node": "baseline_end"
+          }
+        ]
+      },
+      "description": "Sentinel-2 L2A B02, B04, B08, SCL of baseline_year, scenes with cloud cover <= 50.01%."
+    },
+    "target_start": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          {
+            "from_parameter": "target_year"
+          },
+          "-01-01"
+        ]
+      }
+    },
+    "target_next_year": {
+      "process_id": "add",
+      "arguments": {
+        "x": {
+          "from_parameter": "target_year"
+        },
+        "y": 1
+      }
+    },
+    "target_end": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          {
+            "from_node": "target_next_year"
+          },
+          "-01-01"
+        ]
+      }
+    },
+    "load_target": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "B02",
+          "B04",
+          "B08",
+          "SCL"
+        ],
+        "id": "SENTINEL2_L2A",
+        "properties": {
+          "eo:cloud_cover": {
+            "process_graph": {
+              "lte2": {
+                "process_id": "lte",
+                "arguments": {
+                  "x": {
+                    "from_parameter": "value"
+                  },
+                  "y": 50.01
+                },
+                "result": true
+              }
+            }
+          }
+        },
+        "spatial_extent": {
+          "from_parameter": "aoi"
+        },
+        "temporal_extent": [
+          {
+            "from_node": "target_start"
+          },
+          {
+            "from_node": "target_end"
+          }
+        ]
+      },
+      "description": "The same for target_year."
+    },
+    "load_sentinel2": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "load_baseline"
+        },
+        "cube2": {
+          "from_node": "load_target"
+        },
+        "overlap_resolver": {
+          "process_graph": {
+            "max1": {
+              "process_id": "max",
+              "arguments": {
+                "data": [
+                  {
+                    "from_parameter": "x"
+                  },
+                  {
+                    "from_parameter": "y"
+                  }
+                ]
+              },
+              "result": true
+            }
+          }
+        }
+      },
+      "description": "The scenes of the two years in one cube."
+    },
+    "s2_preprocessing": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "index": {
+            "from_parameter": "index"
+          },
+          "baseline_year": {
+            "from_parameter": "baseline_year"
+          },
+          "target_year": {
+            "from_parameter": "target_year"
+          }
+        },
+        "data": {
+          "from_node": "load_sentinel2"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Pre-processing: clear Sentinel-2 observations as reflectance.\n\nOnly the bands of the selected index decide if an observation is valid: B04 and B08 for NDVI,\nB02, B04 and B08 for EVI.\n\nInput cube:  dims ``(t, bands, y, x)``, bands ``B02``, ``B04``, ``B08``, ``SCL`` and optionally\n             ``dataMask``.\nOutput cube: the same dims, bands ``B02``, ``B04`` and ``B08`` as float32 reflectance. The three\n             bands are NaN together where a band of the index is nodata or SCL is not a clear\n             class.\n\nContext:\n    index (str): ``NDVI`` or ``EVI``. Required.\n    valid_scl (list[int]): SCL classes to keep. Default ``[4, 5, 6]``: vegetation, not\n        vegetated, water.\n    rescale (bool): Convert digital numbers to reflectance. Default True. With False the input\n        is already reflectance (the local run).\n    scale (float): Reflectance scale factor. Default ``0.0001``.\n    offset (float): Offset added after scaling. Default ``0.0``: CDSE openEO has already\n        subtracted 1000 from the digital numbers. Dark pixels can be negative: they become 0.\n\"\"\"\n\nimport numpy as np\nimport xarray\n\nBANDS = \"bands\"\nREFLECTANCE = [\"B02\", \"B04\", \"B08\"]\nINDEX_BANDS = {\"NDVI\": [\"B04\", \"B08\"], \"EVI\": [\"B02\", \"B04\", \"B08\"]}\nVALID_SCL = [4, 5, 6]\nNODATA = -1000  # digital number 0 (nodata) after the Sentinel-2 offset\n\n\ndef index_bands(context: dict) -> list:\n    \"\"\"Return the bands of the selected index; ``ValueError`` if it is not NDVI or EVI.\"\"\"\n    index = (context or {}).get(\"index\")\n    if index not in INDEX_BANDS:\n        raise ValueError(f\"index must be NDVI or EVI, not {index!r}\")\n    return INDEX_BANDS[index]\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Mask nodata and unclear SCL classes; rescale to reflectance.\"\"\"\n    context = context or {}\n    cube = cube.transpose(\"t\", BANDS, \"y\", \"x\")\n    values = cube.sel({BANDS: REFLECTANCE}).values\n    used = cube.sel({BANDS: index_bands(context)}).values\n    valid = np.isfinite(used).all(axis=1)\n    valid &= np.isin(cube.sel({BANDS: \"SCL\"}).values, context.get(\"valid_scl\", VALID_SCL))\n    if \"dataMask\" in cube[BANDS].values:\n        valid &= cube.sel({BANDS: \"dataMask\"}).values > 0\n    if context.get(\"rescale\", True):\n        valid &= (used > NODATA).all(axis=1)\n        values = values.astype(\"float64\") * context.get(\"scale\", 0.0001)\n        values = np.maximum(values + context.get(\"offset\", 0.0), 0)\n    values = np.where(valid[:, None], values, np.nan).astype(\"float32\")\n    return cube.sel({BANDS: REFLECTANCE}).copy(data=values)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF s2_preprocessing.py: only vegetation, bare soil and water pixels where the bands of the index are valid; digital numbers to reflectance."
+    },
+    "s2_preprocessing_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "s2_preprocessing"
+        },
+        "dimension": "bands",
+        "target": [
+          "B02",
+          "B04",
+          "B08"
+        ]
+      }
+    },
+    "index_calculation": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "index": {
+            "from_parameter": "index"
+          },
+          "baseline_year": {
+            "from_parameter": "baseline_year"
+          },
+          "target_year": {
+            "from_parameter": "target_year"
+          }
+        },
+        "data": {
+          "from_node": "s2_preprocessing_labels"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Index calculation: the selected index (NDVI or EVI) of every acquisition.\n\n    NDVI = (B08 - B04) / (B08 + B04)\n    EVI  = 2.5 * (B08 - B04) / (B08 + 6 * B04 - 7.5 * B02 + 1)\n\nInput cube:  dims ``(t, bands, y, x)``, bands ``B02``, ``B04``, ``B08`` (reflectance, NaN =\n             invalid, output of ``s2_preprocessing``).\nOutput cube: the same dims, one band ``INDEX`` (float32, NaN where it cannot be computed).\n\nContext:\n    index (str): ``NDVI`` or ``EVI``. Required.\n\"\"\"\n\nimport numpy as np\nimport xarray\n\nBANDS = \"bands\"\nINDICES = [\"NDVI\", \"EVI\"]\nINDEX = \"INDEX\"  # the band of the selected index, along the whole chain\n\n\ndef index(name: str, blue: np.ndarray, red: np.ndarray, nir: np.ndarray) -> np.ndarray:\n    \"\"\"Return NDVI or EVI, NaN where it is undefined.\"\"\"\n    if name == \"NDVI\":\n        numerator, denominator = nir - red, nir + red\n        valid = np.isfinite(red) & np.isfinite(nir)\n    elif name == \"EVI\":\n        numerator, denominator = 2.5 * (nir - red), nir + 6 * red - 7.5 * blue + 1\n        valid = np.isfinite(blue) & np.isfinite(red) & np.isfinite(nir)\n    else:\n        raise ValueError(f\"index must be NDVI or EVI, not {name!r}\")\n    values = np.full(nir.shape, np.nan, dtype=\"float32\")\n    np.divide(numerator, denominator, out=values, where=valid & (np.abs(denominator) > 1e-8))\n    return values\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Replace the reflectance bands with the selected index.\"\"\"\n    cube = cube.transpose(\"t\", BANDS, \"y\", \"x\")\n    values = index(context[\"index\"], *(cube.sel({BANDS: b}).values for b in (\"B02\", \"B04\", \"B08\")))\n    return xarray.DataArray(\n        values[:, None],\n        dims=cube.dims,\n        coords={**{d: cube[d] for d in cube.dims if d in cube.coords}, BANDS: [INDEX]},\n    )\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF index_calculation.py: the index (NDVI or EVI) of every acquisition."
+    },
+    "index_calculation_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "index_calculation"
+        },
+        "dimension": "bands",
+        "target": [
+          "INDEX"
+        ]
+      }
+    },
+    "temporal_aggregation": {
+      "process_id": "apply_dimension",
+      "arguments": {
+        "context": {
+          "index": {
+            "from_parameter": "index"
+          },
+          "baseline_year": {
+            "from_parameter": "baseline_year"
+          },
+          "target_year": {
+            "from_parameter": "target_year"
+          }
+        },
+        "data": {
+          "from_node": "index_calculation_labels"
+        },
+        "dimension": "t",
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Temporal aggregation: annual medians of the index with their support.\n\nRun it with ``apply_dimension`` over ``t``: the whole time series of a pixel must be in one\ncall, and the output has one ``t`` label per year (its first day): ``baseline_year`` and\n``target_year``. Observations of other years are ignored.\n\n- One observation per UTC day: the first valid one (openEO usually has one image per day).\n- Annual median of the valid days, only with at least ``min_valid_days`` valid days spread\n  over at least ``min_valid_months`` months.\n\nInput cube:  dims ``(t, bands, y, x)``, band ``INDEX`` (NaN = invalid).\nOutput cube: the same dims, two ``t`` labels and bands ``INDEX`` (NaN where the support is not\n             enough), ``N_VALID_DAYS``, ``N_VALID_MONTHS`` (0 without data).\n\nContext:\n    baseline_year, target_year (int): The two years, baseline_year < target_year. Required.\n    min_valid_days (int): Default 12.\n    min_valid_months (int): Default 9.\n\"\"\"\n\nimport warnings\n\nimport numpy as np\nimport xarray\n\nBANDS = \"bands\"\nTIME = \"t\"\nINDEX = \"INDEX\"\nANNUAL_BANDS = [INDEX, \"N_VALID_DAYS\", \"N_VALID_MONTHS\"]\nMIN_VALID_DAYS = 12\nMIN_VALID_MONTHS = 9\n\n\ndef daily(values: np.ndarray, days: np.ndarray) -> tuple:\n    \"\"\"Keep the first complete valid sample of every pixel and UTC day.\n\n    Args:\n        values (np.ndarray): ``(t, bands, y, x)`` in time order, NaN where invalid.\n        days (np.ndarray): UTC day (``datetime64[D]``) of every sample.\n\n    Returns:\n        tuple: ``(values, days)`` with one sample per day.\n    \"\"\"\n    unique = np.unique(days)\n    output = np.full((len(unique), *values.shape[1:]), np.nan, dtype=\"float32\")\n    for i, day in enumerate(unique):\n        for sample in values[days == day]:\n            take = np.isfinite(sample).all(axis=0) & ~np.isfinite(output[i]).all(axis=0)\n            output[i][:, take] = sample[:, take]\n    return output, unique\n\n\ndef annual(values: np.ndarray, months: np.ndarray, min_days: int, min_months: int) -> np.ndarray:\n    \"\"\"Reduce the days of one year to medians, valid days and valid months.\n\n    Args:\n        values (np.ndarray): ``(days, bands, y, x)``, NaN where invalid.\n        months (np.ndarray): Calendar month of every day.\n        min_days (int): Minimum valid days.\n        min_months (int): Minimum months with at least one valid day.\n    \"\"\"\n    valid = np.isfinite(values).all(axis=1)\n    count = valid.sum(axis=0)\n    seen = np.zeros(count.shape, dtype=\"uint8\")\n    for month in np.unique(months):\n        seen += valid[months == month].any(axis=0)\n    medians = np.full(values.shape[1:], np.nan, dtype=\"float32\")\n    if len(values):\n        with warnings.catch_warnings():\n            warnings.filterwarnings(\"ignore\", message=\"All-NaN slice encountered\")\n            medians = np.nanmedian(np.where(valid[:, None], values, np.nan), axis=0)\n    medians[:, (count < min_days) | (seen < min_months)] = np.nan\n    return np.concatenate([medians, count[None], seen[None]]).astype(\"float32\")\n\n\ndef annual_series(values: np.ndarray, days: np.ndarray, years, context: dict) -> np.ndarray:\n    \"\"\"Return ``annual`` of every year: ``(years, ANNUAL_BANDS, y, x)``.\"\"\"\n    year_of_day = days.astype(\"datetime64[Y]\").astype(int) + 1970\n    month_of_day = days.astype(\"datetime64[M]\").astype(int) % 12 + 1\n    min_days = int(context.get(\"min_valid_days\", MIN_VALID_DAYS))\n    min_months = int(context.get(\"min_valid_months\", MIN_VALID_MONTHS))\n    return np.stack(\n        [\n            annual(values[year_of_day == y], month_of_day[year_of_day == y], min_days, min_months)\n            for y in years\n        ]\n    )\n\n\ndef years(context: dict) -> tuple:\n    \"\"\"Return ``(baseline_year, target_year)``; ``ValueError`` unless baseline < target.\"\"\"\n    baseline, target = int(context[\"baseline_year\"]), int(context[\"target_year\"])\n    if not baseline < target:\n        raise ValueError(\"Require baseline_year < target_year\")\n    return baseline, target\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Aggregate the time series to one label per year.\"\"\"\n    selected = years(context)\n    cube = cube.transpose(TIME, BANDS, \"y\", \"x\").sortby(TIME)\n    days = cube[TIME].values.astype(\"datetime64[D]\")\n    values = annual_series(*daily(cube.sel({BANDS: [INDEX]}).values, days), selected, context)\n    return xarray.DataArray(\n        values,\n        dims=cube.dims,\n        coords={\n            **{d: cube[d] for d in (\"y\", \"x\") if d in cube.coords},\n            TIME: np.array([f\"{y}-01-01\" for y in selected], dtype=\"datetime64[ns]\"),\n            BANDS: ANNUAL_BANDS,\n        },\n    )\n"
+              },
+              "result": true
+            }
+          }
+        }
+      },
+      "description": "UDF temporal_aggregation.py: annual medians (at least 12 valid days in 9 months) and their valid days and months; one t label per year."
+    },
+    "temporal_aggregation_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "temporal_aggregation"
+        },
+        "dimension": "bands",
+        "target": [
+          "INDEX",
+          "N_VALID_DAYS",
+          "N_VALID_MONTHS"
+        ]
+      }
+    },
+    "aoi_mask": {
+      "process_id": "filter_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "temporal_aggregation_labels"
+        },
+        "geometries": {
+          "from_parameter": "aoi"
+        }
+      },
+      "description": "AOI mask and crop: nodata where the pixel centre is outside the AOI."
+    },
+    "rao_calculation": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "index": {
+            "from_parameter": "index"
+          },
+          "baseline_year": {
+            "from_parameter": "baseline_year"
+          },
+          "target_year": {
+            "from_parameter": "target_year"
+          },
+          "input_bands": [
+            "INDEX",
+            "N_VALID_DAYS",
+            "N_VALID_MONTHS"
+          ]
+        },
+        "data": {
+          "from_node": "aoi_mask"
+        },
+        "overlap": [
+          {
+            "dimension": "x",
+            "value": 1,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 1,
+            "unit": "px"
+          }
+        ],
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Landscape heterogeneity: Rao's Q of the index in a 3x3 window.\n\nClassical Rao (alpha = 1, equal weights): the mean absolute difference between all the pairs of\npixels of the window, for each year on its own. NaN unless the nine pixels are valid.\n\nThe window needs the neighbours of every pixel: run it with ``apply_neighborhood`` and an\noverlap of 1 pixel on ``x`` and ``y``.\n\nInput cube:  dims ``(t, bands, y, x)`` (or without ``t``) with band ``INDEX``.\nOutput cube: the input cube plus band ``RAO``.\n\nContext (all optional):\n    input_bands (list[str]): Band labels of the input: CDSE drops them from the overlapping\n        chunks of a cube with ``t``.\n\"\"\"\n\nimport numpy as np\nimport xarray\n\nBANDS = \"bands\"\nINDEX = \"INDEX\"\nRAO = \"RAO\"\nWINDOW = 3\n\n\ndef with_band_labels(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Return the cube with the labels of ``input_bands`` if the back-end dropped them.\"\"\"\n    if BANDS in cube.coords:\n        return cube\n    names = (context or {}).get(\"input_bands\") or []\n    if len(names) != cube.sizes[BANDS]:\n        raise ValueError(\n            f\"The input has no band labels and context['input_bands'] ({len(names)} labels) \"\n            f\"does not match its {cube.sizes[BANDS]} bands\"\n        )\n    return cube.assign_coords({BANDS: list(names)})\n\n\ndef rao(values: np.ndarray, window: int = WINDOW) -> np.ndarray:\n    \"\"\"Return Rao's Q of every layer of ``(layers, y, x)``, NaN where the window is incomplete.\"\"\"\n    values = np.asarray(values, dtype=\"float64\")\n    if values.ndim != 3 or window != WINDOW:\n        raise ValueError(\"Require index layers and a 3x3 window\")\n    output = np.full(values.shape, np.nan, dtype=\"float32\")\n    radius, count = window // 2, window**2\n    if min(values.shape[1:]) < window:\n        return output\n    height, width = values.shape[1] - window + 1, values.shape[2] - window + 1\n    # Sum of |a - b| over all pairs, from the sorted values\n    weights = 2 * np.arange(count) - count + 1\n    for start in range(0, height, 64):\n        end = min(height, start + 64)\n        patches = np.lib.stride_tricks.sliding_window_view(\n            values[:, start : end + window - 1], (window, window), axis=(1, 2)\n        )\n        patches = patches.reshape(values.shape[0], end - start, width, count)\n        valid = np.isfinite(patches).all(axis=-1)\n        ordered = np.sort(patches, axis=-1)\n        q = np.maximum(2 * np.sum(ordered * weights, axis=-1) / count**2, 0)\n        output[:, start + radius : end + radius, radius:-radius] = np.where(valid, q, np.nan)\n    return output\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Append the Rao band to the cube.\"\"\"\n    cube = with_band_labels(cube, context)\n    source = cube.sel({BANDS: [INDEX]}).transpose(..., BANDS, \"y\", \"x\")\n    layers = source.values.reshape(-1, *source.shape[-2:])\n    result = source.copy(data=rao(layers).reshape(source.shape))\n    result = result.assign_coords({BANDS: [RAO]})\n    return xarray.concat([cube, result], dim=BANDS).transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF rao_calculation.py: Rao's Q of the index in a 3x3 window."
+    },
+    "rao_calculation_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "rao_calculation"
+        },
+        "dimension": "bands",
+        "target": [
+          "INDEX",
+          "N_VALID_DAYS",
+          "N_VALID_MONTHS",
+          "RAO"
+        ]
+      }
+    },
+    "delta_calculation": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "context": {
+          "index": {
+            "from_parameter": "index"
+          },
+          "baseline_year": {
+            "from_parameter": "baseline_year"
+          },
+          "target_year": {
+            "from_parameter": "target_year"
+          },
+          "input_bands": [
+            "INDEX",
+            "N_VALID_DAYS",
+            "N_VALID_MONTHS",
+            "RAO"
+          ]
+        },
+        "data": {
+          "from_node": "rao_calculation_labels"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Delta calculation: target minus baseline year, for the index and for Rao.\n\nRun it with ``reduce_dimension`` over ``t`` (one label per year). The two years become bands:\nbesides the deltas, the output keeps Rao and the valid days and months of each year.\n\nInput cube:  dims ``(t, bands, y, x)`` with bands ``INDEX``, ``N_VALID_DAYS``,\n             ``N_VALID_MONTHS`` and ``RAO``.\nOutput cube: dims ``(bands, y, x)``, bands ``OUTPUT_BANDS`` (deltas NaN where one year is NaN).\n\nContext:\n    baseline_year, target_year (int): Required.\n    input_bands (list[str]): Band labels, used if the back-end dropped them.\n\"\"\"\n\nimport numpy as np\nimport pandas as pd\nimport xarray\n\nBANDS = \"bands\"\nTIME = \"t\"\nSOURCE = [\"INDEX\", \"N_VALID_DAYS\", \"N_VALID_MONTHS\", \"RAO\"]\nOUTPUT_BANDS = [\n    \"RAO_BASELINE\",\n    \"RAO_TARGET\",\n    \"DELTA_RAO\",\n    \"DELTA_INDEX\",\n    \"VALID_DAYS_BASELINE\",\n    \"VALID_MONTHS_BASELINE\",\n    \"VALID_DAYS_TARGET\",\n    \"VALID_MONTHS_TARGET\",\n]\n\n\ndef difference(target: np.ndarray, baseline: np.ndarray) -> np.ndarray:\n    \"\"\"Return target minus baseline as float32, computed in double precision.\"\"\"\n    return (target.astype(\"float64\") - baseline).astype(\"float32\")\n\n\ndef _year(cube: xarray.DataArray, year: int, context: dict) -> np.ndarray:\n    \"\"\"Return ``(bands, y, x)`` of a year; NaN if the cube has no label for it.\n\n    Without time labels, the first label is ``baseline_year`` and the second ``target_year``.\n    \"\"\"\n    if TIME in cube.coords:\n        years = pd.DatetimeIndex(cube[TIME].values).year.tolist()\n    else:\n        years = [int(context[\"baseline_year\"]), int(context[\"target_year\"])]\n    if year not in years:\n        return np.full(cube.shape[1:], np.nan, dtype=\"float32\")\n    return cube.values[years.index(year)]\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Reduce the two years to their Rao, their support and the deltas.\"\"\"\n    if BANDS not in cube.coords:\n        cube = cube.assign_coords({BANDS: list(context[\"input_bands\"])})\n    cube = cube.sel({BANDS: SOURCE}).transpose(TIME, BANDS, \"y\", \"x\")\n    index, days, months, rao = range(len(SOURCE))\n    target = _year(cube, int(context[\"target_year\"]), context)\n    baseline = _year(cube, int(context[\"baseline_year\"]), context)\n    values = np.stack(\n        [\n            baseline[rao],\n            target[rao],\n            difference(target[rao], baseline[rao]),\n            difference(target[index], baseline[index]),\n            baseline[days],\n            baseline[months],\n            target[days],\n            target[months],\n        ]\n    ).astype(\"float32\")\n    return xarray.DataArray(\n        values,\n        dims=(BANDS, \"y\", \"x\"),\n        coords={**{d: cube[d] for d in (\"y\", \"x\") if d in cube.coords}, BANDS: OUTPUT_BANDS},\n    )\n"
+              },
+              "result": true
+            }
+          }
+        }
+      },
+      "description": "UDF delta_calculation.py: target_year minus baseline_year; Rao and support of both years as bands."
+    },
+    "delta_calculation_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "delta_calculation"
+        },
+        "dimension": "bands",
+        "target": [
+          "RAO_BASELINE",
+          "RAO_TARGET",
+          "DELTA_RAO",
+          "DELTA_INDEX",
+          "VALID_DAYS_BASELINE",
+          "VALID_MONTHS_BASELINE",
+          "VALID_DAYS_TARGET",
+          "VALID_MONTHS_TARGET"
+        ]
+      }
+    },
+    "reclassify": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "index": {
+            "from_parameter": "index"
+          },
+          "baseline_year": {
+            "from_parameter": "baseline_year"
+          },
+          "target_year": {
+            "from_parameter": "target_year"
+          },
+          "input_bands": [
+            "RAO_BASELINE",
+            "RAO_TARGET",
+            "DELTA_RAO",
+            "DELTA_INDEX",
+            "VALID_DAYS_BASELINE",
+            "VALID_MONTHS_BASELINE",
+            "VALID_DAYS_TARGET",
+            "VALID_MONTHS_TARGET"
+          ]
+        },
+        "data": {
+          "from_node": "delta_calculation_labels"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Landscape Heterogeneity Change Index (LHCI): signs of the index and Rao changes.\n\n    1    greening: index up, Rao down\n    2    potential diversification: index up, Rao up\n    3    potential disturbance: index down, Rao up\n    4    potential degradation: index down, Rao down\n    255  nodata: at least one change is missing or exactly zero\n\nInput cube:  dims ``(bands, y, x)``, output of ``delta_calculation``.\nOutput cube: the input cube plus band ``LHCI``.\n\"\"\"\n\nimport numpy as np\nimport xarray\n\nBANDS = \"bands\"\nLHCI = \"LHCI\"\nNODATA = 255\n\n\ndef classify(index_delta: np.ndarray, rao_delta: np.ndarray) -> np.ndarray:\n    \"\"\"Return the LHCI class of every pixel (uint8).\"\"\"\n    index_delta, rao_delta = np.asarray(index_delta), np.asarray(rao_delta)\n    if index_delta.shape != rao_delta.shape:\n        raise ValueError(\"Index and Rao delta grids must have identical shapes\")\n    valid = np.isfinite(index_delta) & np.isfinite(rao_delta)\n    result = np.full(index_delta.shape, NODATA, dtype=\"uint8\")\n    result[valid & (index_delta > 0) & (rao_delta < 0)] = 1\n    result[valid & (index_delta > 0) & (rao_delta > 0)] = 2\n    result[valid & (index_delta < 0) & (rao_delta > 0)] = 3\n    result[valid & (index_delta < 0) & (rao_delta < 0)] = 4\n    return result\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Append the LHCI band to the cube.\"\"\"\n    classes = classify(\n        cube.sel({BANDS: \"DELTA_INDEX\"}).values, cube.sel({BANDS: \"DELTA_RAO\"}).values\n    )\n    template = cube.sel({BANDS: [\"DELTA_INDEX\"]}).transpose(BANDS, ...)\n    result = template.copy(data=classes[None].astype(\"float32\"))\n    result = result.assign_coords({BANDS: [LHCI]})\n    return xarray.concat([cube, result], dim=BANDS).transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF reclassify.py: LHCI classes from the signs of the changes."
+    },
+    "reclassify_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "reclassify"
+        },
+        "dimension": "bands",
+        "target": [
+          "RAO_BASELINE",
+          "RAO_TARGET",
+          "DELTA_RAO",
+          "DELTA_INDEX",
+          "VALID_DAYS_BASELINE",
+          "VALID_MONTHS_BASELINE",
+          "VALID_DAYS_TARGET",
+          "VALID_MONTHS_TARGET",
+          "LHCI"
+        ]
+      }
+    },
+    "postprocessing": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "index": {
+            "from_parameter": "index"
+          },
+          "baseline_year": {
+            "from_parameter": "baseline_year"
+          },
+          "target_year": {
+            "from_parameter": "target_year"
+          },
+          "input_bands": [
+            "RAO_BASELINE",
+            "RAO_TARGET",
+            "DELTA_RAO",
+            "DELTA_INDEX",
+            "VALID_DAYS_BASELINE",
+            "VALID_MONTHS_BASELINE",
+            "VALID_DAYS_TARGET",
+            "VALID_MONTHS_TARGET",
+            "LHCI"
+          ]
+        },
+        "data": {
+          "from_node": "reclassify_labels"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Post-processing and refinement: the quality flag of the annual composites.\n\n1 where both annual medians (baseline and target year) follow the rule of at least 12 valid\ndays in at least 9 months, otherwise 0. Pixels that do not follow it in a year have no composite\nthat year, hence no Rao and no delta.\n\nNot UDF work: the raster mosaic and the COG conversion (``save_result`` on openEO,\n``local/stac.py`` in the local run).\n\nInput cube:  dims ``(bands, y, x)`` with the ``VALID_DAYS_*`` and ``VALID_MONTHS_*`` bands of\n             ``delta_calculation``.\nOutput cube: the input cube plus band ``QUALITY_COMPOSITE`` (1 = compliant, 0 = not compliant;\n             NaN only outside the area of interest).\n\nContext (all optional):\n    min_valid_days (int): Default 12.\n    min_valid_months (int): Default 9.\n\"\"\"\n\nimport numpy as np\nimport xarray\n\nBANDS = \"bands\"\nQUALITY = \"QUALITY_COMPOSITE\"\nYEARS = (\"BASELINE\", \"TARGET\")\n\n\ndef quality_flag(days, months, min_days: int = 12, min_months: int = 9) -> np.ndarray:\n    \"\"\"Return 1 where every year follows the rule, 0 elsewhere, NaN where a count is missing.\n\n    Args:\n        days: Valid days, one ``(y, x)`` array per year.\n        months: Valid months, one ``(y, x)`` array per year.\n        min_days (int): Minimum valid days.\n        min_months (int): Minimum months with at least one valid day.\n    \"\"\"\n    days, months = np.asarray(days, dtype=\"float32\"), np.asarray(months, dtype=\"float32\")\n    missing = ~(np.isfinite(days) & np.isfinite(months)).all(axis=0)\n    compliant = ((days >= min_days) & (months >= min_months)).all(axis=0)\n    return np.where(missing, np.float32(np.nan), compliant.astype(\"float32\"))\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Append the quality band to the cube.\"\"\"\n    context = context or {}\n    source = cube.transpose(..., BANDS, \"y\", \"x\")\n    days = [source.sel({BANDS: f\"VALID_DAYS_{year}\"}).values for year in YEARS]\n    months = [source.sel({BANDS: f\"VALID_MONTHS_{year}\"}).values for year in YEARS]\n    minimum = context.get(\"min_valid_days\", 12), context.get(\"min_valid_months\", 9)\n    template = source.sel({BANDS: [f\"VALID_DAYS_{YEARS[0]}\"]})\n    flag = template.copy(data=np.expand_dims(quality_flag(days, months, *minimum), -3))\n    flag = flag.assign_coords({BANDS: [QUALITY]})\n    return xarray.concat([source, flag], dim=BANDS).transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF postprocessing.py: quality flag (both years follow the rule)."
+    },
+    "postprocessing_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "postprocessing"
+        },
+        "dimension": "bands",
+        "target": [
+          "RAO_BASELINE",
+          "RAO_TARGET",
+          "DELTA_RAO",
+          "DELTA_INDEX",
+          "VALID_DAYS_BASELINE",
+          "VALID_MONTHS_BASELINE",
+          "VALID_DAYS_TARGET",
+          "VALID_MONTHS_TARGET",
+          "LHCI",
+          "QUALITY_COMPOSITE"
+        ]
+      }
+    },
+    "quality_check": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "index": {
+            "from_parameter": "index"
+          },
+          "baseline_year": {
+            "from_parameter": "baseline_year"
+          },
+          "target_year": {
+            "from_parameter": "target_year"
+          },
+          "input_bands": [
+            "RAO_BASELINE",
+            "RAO_TARGET",
+            "DELTA_RAO",
+            "DELTA_INDEX",
+            "VALID_DAYS_BASELINE",
+            "VALID_MONTHS_BASELINE",
+            "VALID_DAYS_TARGET",
+            "VALID_MONTHS_TARGET",
+            "LHCI",
+            "QUALITY_COMPOSITE"
+          ]
+        },
+        "data": {
+          "from_node": "postprocessing_labels"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Quality check: the values and the pixel size of the output layers.\n\n- LHCI: only the codes 1-4 and 255 (nodata);\n- Rao: not negative; Rao and deltas: no infinite value;\n- support: whole numbers, 0-366 valid days, 0-12 valid months; quality flag 0 or 1;\n- pixel size, when ``expected_resolution_m`` is given.\n\nThe cube is returned unchanged and a report of every band is sent with ``inspect``. openEO runs\nthe UDF on chunks, so only per-pixel checks can fail here. The format (COG) is checked when the\nfiles are written.\n\nInput cube:  dims ``(t, bands, y, x)`` or ``(bands, y, x)``, with any of the bands above.\nOutput cube: the input cube, unchanged.\n\nContext (all optional):\n    strict (bool): Raise ``ValueError`` on a failed check, else only warn. Default True.\n    expected_resolution_m (float): Expected pixel size on x and y. Default: not checked.\n\"\"\"\n\nimport logging\n\nimport numpy as np\nimport xarray\n\ntry:\n    from openeo.udf import inspect\nexcept ImportError:  # local execution, outside an openEO back-end\n\n    def inspect(data=None, message=\"\", code=\"User\", level=\"info\"):\n        \"\"\"Log instead of the openEO ``inspect`` when running locally.\"\"\"\n        logging.getLogger(__name__).log(\n            logging.getLevelName(level.upper()), \"%s: %s\", message, data\n        )\n\n\nBANDS = \"bands\"\nNODATA = 255  # of LHCI; the other bands are NaN where missing\nCODES = {\"LHCI\": [1, 2, 3, 4, NODATA], \"QUALITY_COMPOSITE\": [0, 1]}\nCOUNTS = {\"VALID_DAYS_\": 366, \"VALID_MONTHS_\": 12}  # band name prefix: maximum\n\n\ndef _value_error(name: str, values: np.ndarray) -> str | None:\n    \"\"\"Return what is wrong with the values (without NaN) of a band, if anything.\"\"\"\n    if np.isinf(values).any():\n        return \"infinite values\"\n    if name in CODES and not np.isin(values, CODES[name]).all():\n        return f\"unexpected values {np.setdiff1d(values, CODES[name])[:5].tolist()}\"\n    for prefix, maximum in COUNTS.items():\n        wrong = (values < 0) | (values > maximum) | (values % 1 != 0)\n        if name.startswith(prefix) and wrong.any():\n            return f\"not whole numbers between 0 and {maximum}\"\n    if name.startswith(\"RAO_\") and (values < 0).any():\n        return \"negative values\"\n    return None\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Check the raster values and the pixel size; return the cube unchanged.\"\"\"\n    context = context or {}\n    errors, report = [], {}\n    for name in cube[BANDS].values.tolist():\n        values = cube.sel({BANDS: name}).values\n        values = values[~np.isnan(values)]\n        error = _value_error(name, values)\n        if error:\n            errors.append(f\"{name}: {error}\")\n        valid = values != NODATA if name == \"LHCI\" else np.isfinite(values)\n        report[name] = {\"valid_pixels\": int(valid.sum())}\n\n    expected = context.get(\"expected_resolution_m\")\n    if expected is not None:\n        for dim in (\"x\", \"y\"):\n            steps = np.abs(np.diff(cube[dim].values.astype(\"float64\")))\n            if not np.allclose(steps, expected, rtol=0, atol=1e-6 * expected):\n                errors.append(f\"{dim} resolution {np.unique(steps)[:5].tolist()} != {expected}\")\n\n    inspect(message=\"quality_check: report\", data=report)\n    if errors:\n        if context.get(\"strict\", True):\n            raise ValueError(\"Quality check failed: \" + \"; \".join(errors))\n        for message in errors:\n            inspect(message=f\"quality_check: {message}\", level=\"error\")\n    return cube\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF quality_check.py: values of the delivered layers."
+    },
+    "delivery": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "context": {
+          "index": {
+            "from_parameter": "index"
+          },
+          "baseline_year": {
+            "from_parameter": "baseline_year"
+          },
+          "target_year": {
+            "from_parameter": "target_year"
+          },
+          "input_bands": [
+            "RAO_BASELINE",
+            "RAO_TARGET",
+            "DELTA_RAO",
+            "DELTA_INDEX",
+            "VALID_DAYS_BASELINE",
+            "VALID_MONTHS_BASELINE",
+            "VALID_DAYS_TARGET",
+            "VALID_MONTHS_TARGET",
+            "LHCI",
+            "QUALITY_COMPOSITE"
+          ]
+        },
+        "data": {
+          "from_node": "quality_check"
+        },
+        "process": {
+          "process_graph": {
+            "udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "from_parameter": "context"
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"openEO UDF - Packaging & delivery: only the delivered bands, with their nodata codes.\n\n- Main: ``LHCI``, ``QUALITY_COMPOSITE`` (uint8, nodata 255);\n- intermediate: Rao of both years, the deltas, valid days and months of both years\n  (float32, nodata -9999).\n\nA file has a single data type: ``filter_bands`` and ``save_result`` (``local/stac.py`` in the\nlocal run) then write each product on its own, with the band names of ``NAMES``.\n\nInput cube:  dims ``(t, bands, y, x)`` or ``(bands, y, x)``, output of ``quality_check``.\nOutput cube: the same dims, with the delivered bands of the input in the order of ``NODATA``.\n\"\"\"\n\nimport numpy as np\nimport xarray\n\nBANDS = \"bands\"\nMAIN = [\"LHCI\", \"QUALITY_COMPOSITE\"]\nINTERMEDIATE = [\n    \"RAO_BASELINE\",\n    \"RAO_TARGET\",\n    \"DELTA_RAO\",\n    \"DELTA_INDEX\",\n    \"VALID_DAYS_BASELINE\",\n    \"VALID_MONTHS_BASELINE\",\n    \"VALID_DAYS_TARGET\",\n    \"VALID_MONTHS_TARGET\",\n]\nNODATA = {**dict.fromkeys(MAIN, 255), **dict.fromkeys(INTERMEDIATE, -9999)}\n# Band names in the delivered files: str.format with index, baseline_year and target_year\nNAMES = {\n    \"LHCI\": \"LHCI_{index}\",\n    \"QUALITY_COMPOSITE\": \"quality_composite\",\n    \"RAO_BASELINE\": \"rao_annual_{baseline_year}\",\n    \"RAO_TARGET\": \"rao_annual_{target_year}\",\n    \"DELTA_RAO\": \"delta_rao\",\n    \"DELTA_INDEX\": \"delta_{index}\",\n    \"VALID_DAYS_BASELINE\": \"valid_days_{baseline_year}\",\n    \"VALID_MONTHS_BASELINE\": \"valid_months_{baseline_year}\",\n    \"VALID_DAYS_TARGET\": \"valid_days_{target_year}\",\n    \"VALID_MONTHS_TARGET\": \"valid_months_{target_year}\",\n}\n\n\ndef delivered(names: list) -> list:\n    \"\"\"Return which of the bands are delivered, in delivery order.\"\"\"\n    return [name for name in NODATA if name in names]\n\n\ndef band_names(bands: list, index: str, baseline_year: int, target_year: int) -> list:\n    \"\"\"Return the names of the bands in the delivered files.\"\"\"\n    fields = {\"index\": index, \"baseline_year\": baseline_year, \"target_year\": target_year}\n    return [NAMES[band].format(**fields) for band in bands]\n\n\ndef apply_datacube(cube: xarray.DataArray, context: dict) -> xarray.DataArray:\n    \"\"\"Select the delivered bands and replace NaN with their nodata code.\"\"\"\n    names = delivered(cube[BANDS].values.tolist())\n    if not names:\n        raise ValueError(f\"No delivered band in the cube: {cube[BANDS].values.tolist()}\")\n    output = cube.sel({BANDS: names}).transpose(..., BANDS, \"y\", \"x\")\n    nodata = np.array([NODATA[name] for name in names], dtype=\"float32\")[:, None, None]\n    values = np.where(np.isnan(output.values), nodata, output.values).astype(\"float32\")\n    return output.copy(data=values).transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 128,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 128,
+            "unit": "px"
+          }
+        ]
+      },
+      "description": "UDF delivery.py: the delivered bands, with their nodata codes."
+    },
+    "delivery_labels": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "delivery"
+        },
+        "dimension": "bands",
+        "target": [
+          "LHCI",
+          "QUALITY_COMPOSITE",
+          "RAO_BASELINE",
+          "RAO_TARGET",
+          "DELTA_RAO",
+          "DELTA_INDEX",
+          "VALID_DAYS_BASELINE",
+          "VALID_MONTHS_BASELINE",
+          "VALID_DAYS_TARGET",
+          "VALID_MONTHS_TARGET"
+        ]
+      }
+    },
+    "intermediate_bands": {
+      "process_id": "filter_bands",
+      "arguments": {
+        "bands": [
+          "RAO_BASELINE",
+          "RAO_TARGET",
+          "DELTA_RAO",
+          "DELTA_INDEX",
+          "VALID_DAYS_BASELINE",
+          "VALID_MONTHS_BASELINE",
+          "VALID_DAYS_TARGET",
+          "VALID_MONTHS_TARGET"
+        ],
+        "data": {
+          "from_node": "delivery_labels"
+        }
+      }
+    },
+    "name_rao_baseline": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "rao_annual_",
+          {
+            "from_parameter": "baseline_year"
+          }
+        ]
+      }
+    },
+    "name_rao_target": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "rao_annual_",
+          {
+            "from_parameter": "target_year"
+          }
+        ]
+      }
+    },
+    "name_delta_index": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "delta_",
+          {
+            "from_parameter": "index"
+          }
+        ]
+      }
+    },
+    "name_valid_days_baseline": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "valid_days_",
+          {
+            "from_parameter": "baseline_year"
+          }
+        ]
+      }
+    },
+    "name_valid_months_baseline": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "valid_months_",
+          {
+            "from_parameter": "baseline_year"
+          }
+        ]
+      }
+    },
+    "name_valid_days_target": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "valid_days_",
+          {
+            "from_parameter": "target_year"
+          }
+        ]
+      }
+    },
+    "name_valid_months_target": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "valid_months_",
+          {
+            "from_parameter": "target_year"
+          }
+        ]
+      }
+    },
+    "intermediate_band_names": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "intermediate_bands"
+        },
+        "dimension": "bands",
+        "target": [
+          {
+            "from_node": "name_rao_baseline"
+          },
+          {
+            "from_node": "name_rao_target"
+          },
+          "delta_rao",
+          {
+            "from_node": "name_delta_index"
+          },
+          {
+            "from_node": "name_valid_days_baseline"
+          },
+          {
+            "from_node": "name_valid_months_baseline"
+          },
+          {
+            "from_node": "name_valid_days_target"
+          },
+          {
+            "from_node": "name_valid_months_target"
+          }
+        ]
+      }
+    },
+    "intermediate_data_type": {
+      "process_id": "convert_data_type",
+      "arguments": {
+        "data": {
+          "from_node": "intermediate_band_names"
+        },
+        "data_type": "float32ud-9999"
+      }
+    },
+    "intermediate_item_id": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "CMS_05_Landscape_Diversity_",
+          {
+            "from_parameter": "aoi_name"
+          },
+          "_",
+          {
+            "from_parameter": "target_year"
+          },
+          "__intermediate_",
+          {
+            "from_parameter": "index"
+          }
+        ]
+      }
+    },
+    "save_intermediate": {
+      "process_id": "save_result",
+      "arguments": {
+        "data": {
+          "from_node": "intermediate_data_type"
+        },
+        "format": "GTiff",
+        "options": {
+          "filename_prefix": {
+            "from_node": "intermediate_item_id"
+          }
+        }
+      },
+      "description": "Rao of both years, deltas and support (GeoTIFF)."
+    },
+    "main_bands": {
+      "process_id": "filter_bands",
+      "arguments": {
+        "bands": [
+          "LHCI",
+          "QUALITY_COMPOSITE"
+        ],
+        "data": {
+          "from_node": "delivery_labels"
+        }
+      }
+    },
+    "name_lhci": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "LHCI_",
+          {
+            "from_parameter": "index"
+          }
+        ]
+      }
+    },
+    "main_band_names": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "main_bands"
+        },
+        "dimension": "bands",
+        "target": [
+          {
+            "from_node": "name_lhci"
+          },
+          "quality_composite"
+        ]
+      }
+    },
+    "main_data_type": {
+      "process_id": "convert_data_type",
+      "arguments": {
+        "data": {
+          "from_node": "main_band_names"
+        },
+        "data_type": "uint8ud255"
+      }
+    },
+    "main_item_id": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          "CMS_05_Landscape_Diversity_",
+          {
+            "from_parameter": "aoi_name"
+          },
+          "_",
+          {
+            "from_parameter": "target_year"
+          },
+          "__LHCI_",
+          {
+            "from_parameter": "index"
+          }
+        ]
+      }
+    },
+    "save_main": {
+      "process_id": "save_result",
+      "arguments": {
+        "data": {
+          "from_node": "main_data_type"
+        },
+        "format": "GTiff",
+        "options": {
+          "filename_prefix": {
+            "from_node": "main_item_id"
+          }
+        }
+      },
+      "result": true,
+      "description": "LHCI and quality flag (GeoTIFF)."
+    }
+  },
+  "id": "compute_carbon_markets_landscape_diversity",
+  "summary": "Sentinel-2 landscape diversity: annual Rao's Q and its change (openEO UDF chain).",
+  "description": "Annual medians of NDVI or EVI in baseline_year and target_year, their Rao's Q in a 3x3 window, the change between them and the Landscape Heterogeneity Change Index. Writes two Items: main (LHCI, quality flag) and intermediate (Rao, deltas, support).",
+  "parameters": [
+    {
+      "name": "aoi",
+      "description": "Area of interest: GeoJSON polygon(s), lon/lat.",
+      "schema": {
+        "type": "object",
+        "subtype": "geojson"
+      }
+    },
+    {
+      "name": "aoi_name",
+      "description": "Name of the area, used in the Item names (CMS_05_Landscape_Diversity_<aoi_name>_<target_year>__<product>): letters, digits and _.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "index",
+      "description": "Vegetation index: only its bands decide which observations are valid.",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "NDVI",
+          "EVI"
+        ]
+      }
+    },
+    {
+      "name": "baseline_year",
+      "description": "Reference year of the changes.",
+      "schema": {
+        "type": "integer"
+      }
+    },
+    {
+      "name": "target_year",
+      "description": "Year compared with baseline_year (after it).",
+      "schema": {
+        "type": "integer"
+      }
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "compute_carbon_markets_landscape_diversity",
+    "type": "openeo",
+    "description": "Sentinel-2 landscape diversity test run (NDVI, 2025 vs 2021, Madagascar test area).",
+    "backend": "openeo.dataspace.copernicus.eu",
+    "process_graph": {
+      "computecarbonmarketslandscapediversity1": {
+        "process_id": "compute_carbon_markets_landscape_diversity",
+        "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/f4c705ba910713b2daa8ff289ce16688aa77cc5c/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/openeo_udp/compute_carbon_markets_landscape_diversity.json",
+        "arguments": {
+          "aoi": {
+            "type": "FeatureCollection",
+            "features": [
+              {
+                "type": "Feature",
+                "properties": {},
+                "geometry": {
+                  "type": "Polygon",
+                  "coordinates": [
+                    [
+                      [
+                        49.29234,
+                        -18.048017
+                      ],
+                      [
+                        49.291112,
+                        -18.174675
+                      ],
+                      [
+                        49.399702,
+                        -18.17561
+                      ],
+                      [
+                        49.400853,
+                        -18.048945
+                      ],
+                      [
+                        49.29234,
+                        -18.048017
+                      ]
+                    ]
+                  ]
+                }
+              }
+            ]
+          },
+          "aoi_name": "Madagascar",
+          "index": "NDVI",
+          "baseline_year": 2021,
+          "target_year": 2025
+        },
+        "result": true
+      }
+    },
+    "reference_data": {}
+  }
+]
