@@ -8,10 +8,10 @@
   "geometry": null,
   "properties": {
     "created": "2026-12-16T00:00:00Z",
-    "updated": "2026-12-16T00:00:00Z",
+    "updated": "2026-12-18T00:00:00Z",
     "type": "service",
     "title": "Carbon Markets Sentinel-2 Landscape Diversity",
-    "description": "Measures how varied the vegetation signal is around every pixel of a user-defined area, and how it changed between a baseline year and a target year. Sentinel-2 L2A scenes (cloud cover <= 50%, SCL vegetation, bare soil and water only) give NDVI and EVI, reduced to annual medians (at least 12 valid days over 9 months). Rao's Q measures their heterogeneity in a 3x3 window. The changes of the indices and of Rao's Q (target_year minus baseline_year) are classified into the Landscape Heterogeneity Change Index (LHCI): greening, potential diversification, potential disturbance, potential degradation. These are spectral indicators, not a direct measure of biodiversity. Outputs: Rao's Q and observation quality for every year from start_year to end_year, the change of Rao's Q, the change of the indices and the LHCI.",
+    "description": "Measures how varied the vegetation signal is around every pixel of a user-defined area, and how it changed between a baseline year and a target year, for one vegetation index (NDVI or EVI). For each of the two years, Sentinel-2 L2A scenes (cloud cover <= 50%, SCL vegetation, bare soil and water only) give an annual median of the index (at least 12 valid days over 9 months). Rao's Q measures its heterogeneity in a 3x3 window. The changes of the index and of Rao's Q (target_year minus baseline_year) are classified into the Landscape Heterogeneity Change Index (LHCI): greening, potential diversification, potential disturbance, potential degradation. These are spectral indicators, not a direct measure of biodiversity. Outputs: a main product (LHCI and a quality flag of the two annual medians) and an intermediate product (Rao's Q of both years, the changes of Rao's Q and of the index, and the valid days and months of both years).",
     "cost_estimate": 0,
     "cost_unit": "platform credits per km\u00b2 per observation",
     "keywords": [

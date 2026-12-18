@@ -2,7 +2,7 @@
   {
     "id": "compute_carbon_markets_landscape_diversity",
     "type": "openeo",
-    "description": "Sentinel-2 landscape diversity test run (2020-2025, 2025 vs 2021, Madagascar test area).",
+    "description": "Sentinel-2 landscape diversity test run (NDVI, 2025 vs 2021, Madagascar test area).",
     "backend": "openeo.dataspace.copernicus.eu",
     "process_graph": {
       "computecarbonmarketslandscapediversity1": {
@@ -46,8 +46,7 @@
             ]
           },
           "aoi_name": "Madagascar",
-          "start_year": 2020,
-          "end_year": 2025,
+          "index": "NDVI",
           "baseline_year": 2021,
           "target_year": 2025
         },
