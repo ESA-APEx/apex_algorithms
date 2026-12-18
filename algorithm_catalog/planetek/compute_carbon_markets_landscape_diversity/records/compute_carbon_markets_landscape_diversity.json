@@ -58,7 +58,7 @@
       "rel": "application",
       "type": "application/vnd.openeo+json;type=process",
       "title": "openEO Process Definition",
-      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/03cd60cf3083a247fc5c31b082b25a1f7e6f3652/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/openeo_udp/compute_carbon_markets_landscape_diversity.json"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/f4c705ba910713b2daa8ff289ce16688aa77cc5c/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/openeo_udp/compute_carbon_markets_landscape_diversity.json"
     },
     {
       "rel": "service",
@@ -82,13 +82,13 @@
       "rel": "webapp",
       "type": "text/html",
       "title": "OpenEO Web Editor",
-      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=compute_carbon_markets_landscape_diversity&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/03cd60cf3083a247fc5c31b082b25a1f7e6f3652/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/openeo_udp/compute_carbon_markets_landscape_diversity.json&server=https://openeofed.dataspace.copernicus.eu"
+      "href": "https://editor.openeo.org/?wizard=UDP&wizard~process=compute_carbon_markets_landscape_diversity&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/f4c705ba910713b2daa8ff289ce16688aa77cc5c/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/openeo_udp/compute_carbon_markets_landscape_diversity.json&server=https://openeofed.dataspace.copernicus.eu"
     },
     {
       "rel": "thumbnail",
       "type": "image/png",
       "title": "Thumbnail image",
-      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/03cd60cf3083a247fc5c31b082b25a1f7e6f3652/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/records/thumbnail.png"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/f4c705ba910713b2daa8ff289ce16688aa77cc5c/algorithm_catalog/planetek/compute_carbon_markets_landscape_diversity/records/thumbnail.png"
     }
   ]
 }
