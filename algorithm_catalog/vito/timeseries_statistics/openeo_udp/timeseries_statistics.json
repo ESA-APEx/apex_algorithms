@@ -11,6 +11,9 @@
         },
         "temporal_extent": {
           "from_parameter": "temporal_extent"
+        },
+        "spatial_extent": {
+          "from_parameter": "geometry"
         }
       }
     },
