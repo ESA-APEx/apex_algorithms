@@ -1,0 +1,123 @@
+{
+  "id": "fieldoftheworld",
+  "type": "Feature",
+  "conformsTo": [
+    "https://www.opengis.net/spec/ogcapi-records-1/1.0/req/record-core",
+    "https://apex.esa.int/core/openeo-udp"
+  ],
+  "geometry": null,
+  "properties": {
+    "created": "2026-03-17T13:00:00Z",
+    "updated": "2026-03-17T13:00:00Z",
+    "type": "service",
+    "title": "Fields of The World (FTW) product based on Sentinel-2 (EBV-enabling product)",
+    "description": "Maps agricultural field boundaries at 2.5 m resolution from CDSE quarterly Sentinel-2 global mosaics.",
+    "keywords": [
+      "Agriculture",
+      "Field Boundaries",
+      "Sentinel-2",
+      "Machine Learning"
+    ],
+    "language": {
+      "code": "en-US",
+      "name": "English (United States)"
+    },
+    "languages": [
+      {
+        "code": "en-US",
+        "name": "English (United States)"
+      }
+    ],
+    "contacts": [
+      {
+        "name": "Isaac Corley",
+        "position": "GeoAI Researcher",
+        "organization": "Taylor Geospatial",
+        "links": [
+          {
+            "href": "https://taylorgeospatial.org/",
+            "title": "Taylor Geospatial Website",
+            "rel": "about",
+            "type": "text/html"
+          }
+        ],
+        "contactInstructions": "Contact via Taylor Geospatial",
+        "roles": [
+          "principal investigator"
+        ]
+      }
+    ],
+    "themes": [
+      {
+        "concepts": [
+          {
+            "id": "Sentinel-2 MSI",
+            "url": "https://gcmd.earthdata.nasa.gov/kms/concept/fc57a9a0-a287-4bcf-a517-20811b55596b?format=json"
+          }
+        ],
+        "scheme": "https://gcmd.earthdata.nasa.gov/kms/concepts/concept_scheme/sciencekeywords"
+      }
+    ],
+    "formats": [
+      {
+        "name": "GeoTiff"
+      }
+    ],
+    "license": "Proprietary",
+    "version": "1.0.0",
+    "publisher": {
+      "name": "Taylor Geospatial"
+    }
+  },
+  "linkTemplates": [],
+  "links": [
+    {
+      "rel": "application",
+      "type": "application/vnd.openeo+json;type=process",
+      "title": "openEO Process Definition",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json"
+    },
+    {
+      "rel": "service",
+      "type": "application/json",
+      "title": "openEO platform",
+      "href": "https://openeo.dataspace.copernicus.eu"
+    },
+    {
+      "rel": "platform",
+      "type": "application/json",
+      "title": "CDSE",
+      "href": "../../../../platform_catalog/cdse_openeo_federation.json"
+    },
+    {
+      "rel": "provider",
+      "type": "application/json",
+      "title": "Taylor Geospatial",
+      "href": "../../record.json"
+    },
+    {
+      "rel": "webapp",
+      "type": "text/html",
+      "title": "OpenEO Web Editor",
+      "href": "https://openeo.dataspace.copernicus.eu/?wizard=UDP&wizard~process=fieldoftheworld&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json"
+    },
+    {
+      "rel": "notebook",
+      "type": "application/x-ipynb+json",
+      "title": "Example Jupyter Notebook to calculate the FTW products",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/notebooks/fieldoftheworld.ipynb"
+    },
+    {
+      "rel": "example-output",
+      "type": "image/tif",
+      "title": "Example output",
+      "href": "https://s3.waw3-1.cloudferro.com/apex-examples/fieldoftheworld/EO4Diversity_FTW__2025-06-01Z.tif"
+    },
+    {
+      "rel": "thumbnail",
+      "type": "image/png",
+      "title": "Thumbnail image",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/records/thumbnail.png"
+    }
+  ]
+}

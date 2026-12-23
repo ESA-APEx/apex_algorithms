@@ -1,0 +1,70 @@
+{
+    "id": "taylorgeospatial",
+    "type": "Feature",
+    "conformsTo": [
+        "https://www.opengis.net/spec/ogcapi-records-1/1.0/req/record-core"
+    ],
+    "properties": {
+        "created": "2026-12-22T00:00:00Z",
+        "updated": "2026-12-22T00:00:00Z",
+        "type": "algorithm_provider",
+        "title": "Taylor Geospatial",
+        "description": "Taylor Geospatial brings researchers, engineers, and practitioners together to create open geospatial AI models, data, and benchmarks at global scale. ",
+        "keywords": [],
+        "language": {
+            "code": "en-US",
+            "name": "English (United States)"
+        },
+        "languages": [
+            {
+                "code": "en-US",
+                "name": "English (United States)"
+            }
+        ],
+        "contacts": [
+            {
+                "name": "Isaac Corley",
+                "position": "GeoAI Researcher",
+                "organization": "Taylor Geospatial",
+                "links": [
+                    {
+                        "href": "https://taylorgeospatial.org/",
+                        "title": "Taylor Geospatial Website",
+                        "rel": "about",
+                        "type": "text/html"
+                    }
+                ],
+                "contactInstructions": "Contact via Taylor Geospatial",
+                "roles": [
+                    "principal investigator"
+                ]
+            }
+        ],
+        "themes": [],
+        "license": "Other",
+        "acl": {
+            "admin": ["@taylorgeospatial.com"]
+        }
+    },
+    "linkTemplates": [],
+    "links": [
+        {
+            "rel": "website",
+            "type": "text/html",
+            "title": "Taylor Geospatial",
+            "href": "https://taylorgeospatial.org/"
+        },
+        {
+            "rel": "logo-light",
+            "type": "image/png",
+            "title": "Logo",
+            "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/taylor-geo-logo-light.png"
+        },
+        {
+            "rel": "logo-dark",
+            "type": "image/png",
+            "title": "Logo",
+            "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/taylor-geo-logo-dark.png"
+        }
+    ]
+}
