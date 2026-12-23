@@ -58,13 +58,13 @@
             "rel": "logo-light",
             "type": "image/png",
             "title": "Logo",
-            "href": "https://taylorgeospatial.org/themes/custom/taylorgeospatialtheme/logo.svg"
+            "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/taylor-geo-logo-light.png"
         },
         {
             "rel": "logo-dark",
             "type": "image/png",
             "title": "Logo",
-            "href": "https://taylorgeospatial.org/themes/custom/taylorgeospatialtheme/logo.svg"
+            "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/taylor-geo-logo-dark.png"
         }
     ]
 }

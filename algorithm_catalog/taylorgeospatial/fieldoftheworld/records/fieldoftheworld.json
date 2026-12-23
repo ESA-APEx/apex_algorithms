@@ -75,7 +75,7 @@
       "rel": "application",
       "type": "application/vnd.openeo+json;type=process",
       "title": "openEO Process Definition",
-      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/3ebbbd0cb60205d062bcd60e3d5a1cca68442824/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json"
     },
     {
       "rel": "service",
@@ -99,13 +99,13 @@
       "rel": "webapp",
       "type": "text/html",
       "title": "OpenEO Web Editor",
-      "href": "https://openeo.dataspace.copernicus.eu/?wizard=UDP&wizard~process=fieldoftheworld&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/3ebbbd0cb60205d062bcd60e3d5a1cca68442824/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json"
+      "href": "https://openeo.dataspace.copernicus.eu/?wizard=UDP&wizard~process=fieldoftheworld&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json"
     },
     {
       "rel": "notebook",
       "type": "application/x-ipynb+json",
       "title": "Example Jupyter Notebook to calculate the FTW products",
-      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/3ebbbd0cb60205d062bcd60e3d5a1cca68442824/algorithm_catalog/taylorgeospatial/fieldoftheworld/notebooks/fieldoftheworld.ipynb"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/notebooks/fieldoftheworld.ipynb"
     },
     {
       "rel": "example-output",
@@ -117,7 +117,7 @@
       "rel": "thumbnail",
       "type": "image/png",
       "title": "Thumbnail image",
-      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/3ebbbd0cb60205d062bcd60e3d5a1cca68442824/algorithm_catalog/taylorgeospatial/fieldoftheworld/records/thumbnail.png"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/records/thumbnail.png"
     }
   ]
 }

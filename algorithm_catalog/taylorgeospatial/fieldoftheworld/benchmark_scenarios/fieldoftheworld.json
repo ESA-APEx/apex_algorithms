@@ -15,7 +15,7 @@
                     },
                     "year": 2025
                 },
-                "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/3ebbbd0cb60205d062bcd60e3d5a1cca68442824/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json",
+                "namespace": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/de597d0b7ea240ddd660d1e933645b3aa9c2186f/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json",
                 "process_id": "fieldoftheworld"
             },
             "saveresult1": {
@@ -31,8 +31,8 @@
             }
         },
         "reference_data": {
-            "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks/gh-22934889391!tests_test_benchmarks.py__test_run_benchmark_biopar_!actual/job-results.json",
-            "openEO.tif": "https://s3.waw3-1.cloudferro.com/apex-benchmarks/gh-22934889391!tests_test_benchmarks.py__test_run_benchmark_biopar_!actual/openEO_2020-07-21Z.tif"
+            "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP335!tests_test_benchmarks.py__test_run_benchmark_fieldoftheworld_!actual/job-results.json",
+            "openEO.tif": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP335!tests_test_benchmarks.py__test_run_benchmark_fieldoftheworld_!actual/openEO.tif"
         }
     }
 ]
