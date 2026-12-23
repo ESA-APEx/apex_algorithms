@@ -9,7 +9,7 @@
         "updated": "2026-12-22T00:00:00Z",
         "type": "algorithm_provider",
         "title": "Taylor Geospatial",
-        "description": "",
+        "description": "Taylor Geospatial brings researchers, engineers, and practitioners together to create open geospatial AI models, data, and benchmarks at global scale. ",
         "keywords": [],
         "language": {
             "code": "en-US",
@@ -21,7 +21,25 @@
                 "name": "English (United States)"
             }
         ],
-        "contacts": [],
+        "contacts": [
+            {
+                "name": "Isaac Corley",
+                "position": "GeoAI Researcher",
+                "organization": "Taylor Geospatial",
+                "links": [
+                    {
+                        "href": "https://taylorgeospatial.org/",
+                        "title": "Taylor Geospatial Website",
+                        "rel": "about",
+                        "type": "text/html"
+                    }
+                ],
+                "contactInstructions": "Contact via Taylor Geospatial",
+                "roles": [
+                    "principal investigator"
+                ]
+            }
+        ],
         "themes": [],
         "license": "Other",
         "acl": {
@@ -34,19 +52,19 @@
             "rel": "website",
             "type": "text/html",
             "title": "Taylor Geospatial",
-            "href": "https://taylorgeospatial.com"
+            "href": "https://taylorgeospatial.org/"
         },
         {
             "rel": "logo-light",
             "type": "image/png",
             "title": "Logo",
-            "href": "https://taylorgeospatial.com/themes/custom/taylorgeospatialtheme/src/images/logo_white.svg"
+            "href": "https://taylorgeospatial.org/themes/custom/taylorgeospatialtheme/logo.svg"
         },
         {
             "rel": "logo-dark",
             "type": "image/png",
             "title": "Logo",
-            "href": "https://taylorgeospatial.com/themes/custom/taylorgeospatialtheme/logo.svg"
+            "href": "https://taylorgeospatial.org/themes/custom/taylorgeospatialtheme/logo.svg"
         }
     ]
 }

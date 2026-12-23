@@ -1,7 +1,7 @@
 {
   "id": "fieldoftheworld",
   "summary": "Agricultural field-interior and field-boundary probability rasters at 2.5 m from CDSE quarterly Sentinel-2 global mosaics.",
-  "description": "Runs Taylor Geospatial's FTW-Q U-Net (EfficientNet-B3 encoder, 2nd Edition) over one calendar year (Q1-Q4) of Copernicus Sentinel-2 Global Mosaics (B04, B03, B02, B08 at 10 m). Applies window31 nodata filling, /3000 normalization, 4x bilinear upsampling (align_corners=False), 1536x1536 patch inference at 50% overlap, and Hann-weighted blending. Outputs two uint8 bands (`field`, `boundary`) at 2.5 m where probability = pixel_value / 255.",
+  "description": "The Fields of The World (FTW) algorithm maps agricultural field boundaries. It runs Taylor Geospatial's FTW-Q U-Net (EfficientNet-B3 encoder, 2nd Edition) over one calendar year (Q1-Q4) of Copernicus Sentinel-2 Global Mosaics (B04, B03, B02, B08 at 10 m). Applies window31 nodata filling, /3000 normalization, 4x bilinear upsampling (align_corners=False), 1536x1536 patch inference at 50% overlap, and Hann-weighted blending. Outputs two uint8 bands (`field`, `boundary`) at 2.5 m where probability = pixel_value / 255.",
   "categories": [
     "agriculture",
     "field-boundaries",

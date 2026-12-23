@@ -10,13 +10,13 @@
     "created": "2026-03-17T13:00:00Z",
     "updated": "2026-03-17T13:00:00Z",
     "type": "service",
-    "title": "Temperate forests optimized Leaf-Area-Index (LAI) product based on Sentinel-2 (EBV-enabling product)",
-    "description": "Provides leaf area index (LAI) at 10m resolution from 2015 onwards for temperate forests.",
+    "title": "Fields of The World (FTW) product based on Sentinel-2 (EBV-enabling product)",
+    "description": "Maps agricultural field boundaries at 2.5 m resolution from CDSE quarterly Sentinel-2 global mosaics.",
     "keywords": [
-      "Vegetation",
-      "Leaf Area Index (LAI)",
+      "Agriculture",
+      "Field Boundaries",
       "Sentinel-2",
-      "Forests"
+      "Machine Learning"
     ],
     "language": {
       "code": "en-US",
@@ -30,18 +30,18 @@
     ],
     "contacts": [
       {
-        "name": "Marcel Buchhorn",
-        "position": "Senior Researcher",
-        "organization": "VITO",
+        "name": "Isaac Corley",
+        "position": "GeoAI Researcher",
+        "organization": "Taylor Geospatial",
         "links": [
           {
-            "href": "https://www.vito.be/",
-            "title": "VITO Website",
+            "href": "https://taylorgeospatial.org/",
+            "title": "Taylor Geospatial Website",
             "rel": "about",
             "type": "text/html"
           }
         ],
-        "contactInstructions": "Contact via VITO",
+        "contactInstructions": "Contact via Taylor Geospatial",
         "roles": [
           "principal investigator"
         ]
@@ -63,10 +63,10 @@
         "name": "GeoTiff"
       }
     ],
-    "license": "MIT",
-    "certification": {
-      "category": "validated",
-      "funding": "other"
+    "license": "Proprietary",
+    "version": "1.0.0",
+    "publisher": {
+      "name": "Taylor Geospatial"
     }
   },
   "linkTemplates": [],
@@ -75,13 +75,13 @@
       "rel": "application",
       "type": "application/vnd.openeo+json;type=process",
       "title": "openEO Process Definition",
-      "href": "https://raw.githubusercontent.com/fieldsoftheworld/ftw-openeo/main/udps/ftw_2e.json"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/3ebbbd0cb60205d062bcd60e3d5a1cca68442824/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json"
     },
     {
       "rel": "service",
       "type": "application/json",
       "title": "openEO platform",
-      "href": "https://openeofed.dataspace.copernicus.eu"
+      "href": "https://openeo.dataspace.copernicus.eu"
     },
     {
       "rel": "platform",
@@ -92,32 +92,32 @@
     {
       "rel": "provider",
       "type": "application/json",
-      "title": "OBSGESSION",
+      "title": "Taylor Geospatial",
       "href": "../../record.json"
     },
     {
       "rel": "webapp",
       "type": "text/html",
       "title": "OpenEO Web Editor",
-      "href": "https://openeofed.dataspace.copernicus.eu/?wizard=UDP&wizard~process=fieldoftheworld&wizard~processUrl=https://raw.githubusercontent.com/fieldsoftheworld/ftw-openeo/main/udps/ftw_2e.json"
+      "href": "https://openeo.dataspace.copernicus.eu/?wizard=UDP&wizard~process=fieldoftheworld&wizard~processUrl=https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/3ebbbd0cb60205d062bcd60e3d5a1cca68442824/algorithm_catalog/taylorgeospatial/fieldoftheworld/openeo_udp/fieldoftheworld.json"
     },
     {
       "rel": "notebook",
       "type": "application/x-ipynb+json",
-      "title": "Example Jupyter Notebook to calculate the LAI products",
-      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/refs/heads/main/algorithm_catalog/obsgession/udp_obsgession_w23_lai/notebooks/execute-udp.ipynb"
+      "title": "Example Jupyter Notebook to calculate the FTW products",
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/3ebbbd0cb60205d062bcd60e3d5a1cca68442824/algorithm_catalog/taylorgeospatial/fieldoftheworld/notebooks/fieldoftheworld.ipynb"
     },
     {
       "rel": "example-output",
       "type": "image/tif",
       "title": "Example output",
-      "href": "https://s3.waw3-1.cloudferro.com/apex-examples/obsgession_lai/EO4Diversity_LAI__2025-06-01Z.tif"
+      "href": "https://s3.waw3-1.cloudferro.com/apex-examples/fieldoftheworld/EO4Diversity_FTW__2025-06-01Z.tif"
     },
     {
       "rel": "thumbnail",
       "type": "image/png",
       "title": "Thumbnail image",
-      "href": "https://raw.githubusercontent.com/fieldsoftheworld/ftw-openeo/main/udps/ftw_2e/records/thumbnail.png"
+      "href": "https://raw.githubusercontent.com/ESA-APEx/apex_algorithms/3ebbbd0cb60205d062bcd60e3d5a1cca68442824/algorithm_catalog/taylorgeospatial/fieldoftheworld/records/thumbnail.png"
     }
   ]
 }
