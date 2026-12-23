@@ -1,0 +1,22 @@
+{
+  "id": "fieldoftheworld",
+  "type": "openeo",
+  "description": "Benchmark scenario for Taylor Geospatial's Field of the World algorithm.",
+  "backend": "openeo.dataspace.copernicus.eu",
+  "process_graph": {
+    "fieldoftheworld1": {
+      "process_id": "fieldoftheworld",
+      "namespace": "https://raw.githubusercontent.com/fieldsoftheworld/ftw-openeo/main/udps/ftw_2e.json",
+      "arguments": {
+        "spatial_extent": {
+          "west": 11.08,
+          "south": 48.61,
+          "east": 11.16,
+          "north": 48.66
+        },
+        "year": 2025
+      },
+      "result": true
+    }
+  }
+}

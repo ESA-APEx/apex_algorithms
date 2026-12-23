@@ -1,0 +1,297 @@
+{
+  "id": "fieldoftheworld",
+  "summary": "Agricultural field-interior and field-boundary probability rasters at 2.5 m from CDSE quarterly Sentinel-2 global mosaics.",
+  "description": "Runs Taylor Geospatial's FTW-Q U-Net (EfficientNet-B3 encoder, 2nd Edition) over one calendar year (Q1-Q4) of Copernicus Sentinel-2 Global Mosaics (B04, B03, B02, B08 at 10 m). Applies window31 nodata filling, /3000 normalization, 4x bilinear upsampling (align_corners=False), 1536x1536 patch inference at 50% overlap, and Hann-weighted blending. Outputs two uint8 bands (`field`, `boundary`) at 2.5 m where probability = pixel_value / 255.",
+  "categories": [
+    "agriculture",
+    "field-boundaries",
+    "machine-learning",
+    "sentinel-2"
+  ],
+  "parameters": [
+    {
+      "name": "spatial_extent",
+      "description": "Area of interest as an openEO bounding-box object or GeoJSON geometry.",
+      "optional": false,
+      "schema": [
+        {
+          "title": "Bounding Box",
+          "type": "object",
+          "subtype": "bounding-box",
+          "required": [
+            "west",
+            "south",
+            "east",
+            "north"
+          ],
+          "properties": {
+            "west": {
+              "type": "number",
+              "description": "West coordinate."
+            },
+            "south": {
+              "type": "number",
+              "description": "South coordinate."
+            },
+            "east": {
+              "type": "number",
+              "description": "East coordinate."
+            },
+            "north": {
+              "type": "number",
+              "description": "North coordinate."
+            },
+            "crs": {
+              "description": "EPSG code or WKT2 string (defaults to EPSG:4326).",
+              "default": 4326,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "subtype": "epsg-code",
+                  "minimum": 1000
+                },
+                {
+                  "type": "string",
+                  "subtype": "wkt2-definition"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "title": "GeoJSON",
+          "type": "object",
+          "subtype": "geojson",
+          "description": "GeoJSON Polygon, MultiPolygon, Feature, or FeatureCollection."
+        }
+      ]
+    },
+    {
+      "name": "year",
+      "description": "Calendar year of CDSE quarterly Sentinel-2 global mosaics (2017-2025).",
+      "optional": true,
+      "default": 2025,
+      "schema": {
+        "type": "integer",
+        "minimum": 2017,
+        "maximum": 2025
+      }
+    }
+  ],
+  "returns": {
+    "description": "2.5 m raster datacube with bands ['field', 'boundary'], uint8 (probability = value / 255, no nodata).",
+    "schema": {
+      "type": "object",
+      "subtype": "datacube",
+      "dimensions": [
+        {
+          "type": "spatial",
+          "axis": [
+            "x",
+            "y"
+          ]
+        },
+        {
+          "type": "bands"
+        }
+      ]
+    }
+  },
+  "default_job_options": {
+    "driver-memory": "3G",
+    "driver-memoryOverhead": "2G",
+    "executor-memory": "2G",
+    "executor-memoryOverhead": "6G",
+    "python-memory": "disable",
+    "executor-cores": 2,
+    "task-cpus": 1,
+    "max-executors": 20,
+    "soft-errors": 0.0
+  },
+  "process_graph": {
+    "year_start": {
+      "process_id": "text_concat",
+      "arguments": {
+        "data": [
+          {
+            "from_parameter": "year"
+          },
+          "-01-01"
+        ],
+        "separator": ""
+      }
+    },
+    "year_end": {
+      "process_id": "date_shift",
+      "arguments": {
+        "date": {
+          "from_node": "year_start"
+        },
+        "value": 1,
+        "unit": "year"
+      }
+    },
+    "temporal_extent": {
+      "process_id": "array_create",
+      "arguments": {
+        "data": [
+          {
+            "from_node": "year_start"
+          },
+          {
+            "from_node": "year_end"
+          }
+        ]
+      }
+    },
+    "load_mosaics": {
+      "process_id": "load_stac",
+      "arguments": {
+        "url": "https://stac.dataspace.copernicus.eu/v1/collections/sentinel-2-global-mosaics",
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": {
+          "from_node": "temporal_extent"
+        },
+        "bands": [
+          "B04",
+          "B03",
+          "B02",
+          "B08"
+        ]
+      }
+    },
+    "upsample_grid": {
+      "process_id": "resample_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "load_mosaics"
+        },
+        "resolution": 2.5,
+        "method": "near",
+        "align": "upper-left"
+      }
+    },
+    "run_inference": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "data": {
+          "from_node": "upsample_grid"
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 1536,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 1536,
+            "unit": "px"
+          },
+          {
+            "dimension": "t",
+            "value": null
+          }
+        ],
+        "overlap": [
+          {
+            "dimension": "x",
+            "value": 768,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 768,
+            "unit": "px"
+          }
+        ],
+        "process": {
+          "process_graph": {
+            "ftw_udf": {
+              "process_id": "run_udf",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "version": "3.11",
+                "udf": "# /// script\n# dependencies = [\n#     \"onnxruntime==1.30.0\",\n# ]\n# ///\n\"\"\"FTW quarterly Sentinel-2 ONNX inference UDF for CDSE openEO (Python 3.11).\"\"\"\n\nimport hashlib\nimport os\nfrom pathlib import Path\nimport sys\nimport urllib.request\nimport zipfile\n\nimport numpy as np\nfrom openeo.metadata import CollectionMetadata\nfrom openeo.udf import XarrayDataCube\nimport pandas as pd\nfrom scipy import ndimage as ndi\nimport xarray as xr\n\n_SESSION_CACHE = {}\n\n# Pinned cp311 manylinux_2_28 wheels used ONLY if onnxruntime was not pre-installed\n# via PEP 723 udf-py-deps.zip (e.g. when a UDP is called via namespace=\"u:<user_id>\").\n_ORT_FALLBACK_WHEELS = (\n    (\n        \"onnxruntime\",\n        \"https://files.pythonhosted.org/packages/4f/2e/4c96278a99140d0307ccda6fd51e6e9d1ca7c9f6fdd1fa96ff375acfc713/onnxruntime-1.30.0-cp311-cp311-manylinux_2_28_x86_64.whl\",\n        \"fd54b314ea385bcecac69ab431f020ba503e3878dad4ebb645fec5a24b041242\",\n    ),\n    (\n        \"flatbuffers\",\n        \"https://files.pythonhosted.org/packages/e8/2d/d2a548598be01649e2d46231d151a6c56d10b964d94043a335ae56ea2d92/flatbuffers-25.12.19-py2.py3-none-any.whl\",\n        \"7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4\",\n    ),\n    (\n        \"packaging\",\n        \"https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl\",\n        \"81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2\",\n    ),\n    (\n        \"google\",\n        \"https://files.pythonhosted.org/packages/e4/04/d52c7016b04b6c5108f26691f9d33ec82a9b65d041f1a9c771137693d618/protobuf-7.36.2-py3-none-any.whl\",\n        \"bdb3a345d48db958e6ce1f18e508beb0cc981d64f24088427549c866cd039f1e\",\n    ),\n)\n\n_DEFAULT_CONTEXT = {\n    \"checkpoint_url\": 'https://huggingface.co/fieldsoftheworld/ftw-q/resolve/fc182b29879d5bcf20dc4e28cb758731817fbf3f/ftw-q-unet-efb3.onnx',\n    \"onnx_filename\": 'ftw-q-unet-efb3.onnx',\n    \"onnx_sha256\": 'd14285f91870a79833aac3529650f385afec605ed415acdf2227a02a0a88d036',\n    \"onnx_size_bytes\": 51037786,\n    \"input_name\": 'input',\n    \"output_name\": 'logits',\n    \"in_channels\": 16,\n    \"num_classes\": 3,\n    \"output_class_indices\": [1, 2],\n    \"output_band_names\": ['field', 'boundary'],\n    \"source_bands\": ['B04', 'B03', 'B02', 'B08'],\n    \"upsample_factor\": 4,\n    \"patch_size_px\": 1536,\n    \"overlap_fraction\": 0.5,\n    \"normalization_divisor\": 3000.0,\n    \"nodata_value\": -32768,\n    \"nodata_fill\": 'window31',\n    \"nodata_fill_window\": 31,\n    \"nodata_fill_min_valid\": 0.3,\n    \"source_dtype\": 'int16',\n    \"hann_min_weight\": 0.001,\n    \"quantize_uint8\": True,\n    \"intra_op_threads\": 2,\n}\n\n\ndef _cfg(context: dict) -> dict:\n    merged = dict(_DEFAULT_CONTEXT)\n    if context:\n        merged.update(context)\n    return merged\n\n\ndef apply_metadata(metadata: CollectionMetadata, context: dict) -> CollectionMetadata:\n    \"\"\"Rename band labels to model probability outputs while keeping spatial/time dims.\"\"\"\n    cfg = _cfg(context)\n    return metadata.rename_labels(\n        dimension=metadata.band_dimension.name,\n        target=list(cfg[\"output_band_names\"]),\n    )\n\n\ndef _sha256_file(path: Path) -> str:\n    digest = hashlib.sha256()\n    with path.open(\"rb\") as fh:\n        while True:\n            chunk = fh.read(1 << 20)\n            if not chunk:\n                break\n            digest.update(chunk)\n    return digest.hexdigest()\n\n\ndef _resolve_staged_model(filename: str, expected_sha: str, expected_size: int):\n    candidates = [Path(filename)]\n    try:\n        from pyspark import SparkFiles\n\n        candidates.append(Path(SparkFiles.get(filename)))\n    except Exception:  # allow-except: SparkFiles unavailable outside PySpark executors\n        pass\n    for path in candidates:\n        if path.is_file() and path.stat().st_size == expected_size:\n            if _sha256_file(path) == expected_sha:\n                return path\n    return None\n\n\ndef _ensure_model(cfg: dict) -> Path:\n    expected_sha = cfg[\"onnx_sha256\"]\n    expected_size = int(cfg[\"onnx_size_bytes\"])\n    staged = _resolve_staged_model(cfg[\"onnx_filename\"], expected_sha, expected_size)\n    if staged is not None:\n        return staged\n\n    cache_root = Path(os.environ.get(\"FTW_OPENEO_MODEL_CACHE\", \"/tmp/ftw_openeo_models\"))\n    cache_root.mkdir(parents=True, exist_ok=True)\n    dst = cache_root / f\"{expected_sha}.onnx\"\n    if dst.is_file() and dst.stat().st_size == expected_size:\n        if _sha256_file(dst) == expected_sha:\n            return dst\n        dst.unlink(missing_ok=True)\n\n    tmp = cache_root / f\".{expected_sha}.{os.getpid()}.tmp\"\n    try:\n        req = urllib.request.Request(\n            cfg[\"checkpoint_url\"],\n            headers={\"User-Agent\": \"ftw-openeo-udf/0.1.0\"},\n        )\n        digest = hashlib.sha256()\n        size = 0\n        with urllib.request.urlopen(req, timeout=180) as resp, tmp.open(\"wb\") as fh:\n            while True:\n                chunk = resp.read(1 << 20)\n                if not chunk:\n                    break\n                fh.write(chunk)\n                digest.update(chunk)\n                size += len(chunk)\n        got_sha = digest.hexdigest()\n        if got_sha != expected_sha:\n            raise ValueError(f\"ONNX SHA-256 mismatch: expected {expected_sha}, got {got_sha}\")\n        if size != expected_size:\n            raise ValueError(f\"ONNX size mismatch: expected {expected_size}, got {size}\")\n        os.replace(tmp, dst)\n    finally:\n        tmp.unlink(missing_ok=True)\n    return dst\n\n\ndef _ensure_onnxruntime():\n    try:\n        import onnxruntime as ort\n\n        return ort\n    except ModuleNotFoundError:  # allow-except: fall back to SHA-256-pinned PyPI wheels\n        pass\n\n    cache_base = Path(os.environ.get(\"FTW_OPENEO_DEPS_CACHE\", \"/tmp/ftw_openeo_pydeps\"))\n    deps_root = cache_base / \"ort_1_30_0_cp311\"\n    ready_flag = deps_root / \".ready\"\n    if not ready_flag.is_file():\n        deps_root.parent.mkdir(parents=True, exist_ok=True)\n        stage = deps_root.parent / f\".stage_ort_{os.getpid()}\"\n        stage.mkdir(parents=True, exist_ok=True)\n        try:\n            for _mod, url, expected_sha in _ORT_FALLBACK_WHEELS:\n                whl = stage / f\"{expected_sha}.whl\"\n                req = urllib.request.Request(url, headers={\"User-Agent\": \"ftw-openeo-udf/0.1.0\"})\n                digest = hashlib.sha256()\n                with urllib.request.urlopen(req, timeout=180) as resp, whl.open(\"wb\") as fh:\n                    while True:\n                        chunk = resp.read(1 << 20)\n                        if not chunk:\n                            break\n                        fh.write(chunk)\n                        digest.update(chunk)\n                got_sha = digest.hexdigest()\n                if got_sha != expected_sha:\n                    raise ValueError(\n                        f\"Wheel SHA-256 mismatch for {url}: {got_sha} != {expected_sha}\"\n                    )\n                with zipfile.ZipFile(whl) as zf:\n                    zf.extractall(stage)\n                whl.unlink(missing_ok=True)\n            (stage / \".ready\").write_text(\"ok\", encoding=\"utf-8\")\n            try:\n                os.replace(stage, deps_root)\n            except OSError:  # allow-except: another executor process won the atomic replace race\n                pass\n        finally:\n            if stage.exists() and stage != deps_root:\n                import shutil\n\n                shutil.rmtree(stage, ignore_errors=True)\n\n    deps_str = str(deps_root)\n    if deps_str not in sys.path:\n        sys.path.insert(0, deps_str)\n    import onnxruntime as ort\n\n    return ort\n\n\ndef _get_session(cfg: dict):\n    ort = _ensure_onnxruntime()\n\n    threads = int(cfg[\"intra_op_threads\"])\n    key = (cfg[\"onnx_sha256\"], threads)\n    sess = _SESSION_CACHE.get(key)\n    if sess is not None:\n        return sess\n\n    model_path = _ensure_model(cfg)\n    opts = ort.SessionOptions()\n    if threads > 0:\n        opts.intra_op_num_threads = threads\n    opts.inter_op_num_threads = 1\n    sess = ort.InferenceSession(\n        str(model_path),\n        sess_options=opts,\n        providers=[\"CPUExecutionProvider\"],\n    )\n    _SESSION_CACHE[key] = sess\n    return sess\n\n\ndef _lower_median(values: np.ndarray) -> np.float32:\n    if values.size == 0:\n        return np.float32(0.0)\n    k = (values.size - 1) // 2\n    return np.float32(np.partition(values, k)[k])\n\n\ndef _fill_nodata_window31(\n    x: np.ndarray,\n    *,\n    window: int,\n    min_valid: float,\n    nodata: int,\n    quantize_int16: bool,\n) -> np.ndarray:\n    bad = (x == nodata) | (~np.isfinite(x))\n    has = [bool(bad[c].any()) for c in range(16)]\n    if not any(has):\n        return x\n    y = x.copy()\n    for band in range(4):\n        chans = [q * 4 + band for q in range(4)]\n        if not any(has[c] for c in chans):\n            continue\n        valid = ~bad[chans]\n        xb = np.where(valid, x[chans].astype(np.float32), np.float32(0.0))\n        total = xb.sum(axis=0, dtype=np.float32)\n        count = valid.sum(axis=0, dtype=np.int32)\n        for q, c in enumerate(chans):\n            if not has[c]:\n                continue\n            v = valid[q].astype(np.float32)\n            den = ndi.uniform_filter(v, size=window, mode=\"constant\", cval=0.0)\n            num = ndi.uniform_filter(xb[q], size=window, mode=\"constant\", cval=0.0)\n            others = count - valid[q].astype(np.int32)\n            other_mean = (total - xb[q]) / np.maximum(others, 1)\n            use_window = bad[c] & (den >= min_valid)\n            use_median = bad[c] & (~use_window) & (others == 0)\n            fill = np.where(use_window, num / np.maximum(den, np.float32(1e-6)), other_mean)\n            if bool(use_median.any()):\n                med = _lower_median(xb[q][valid[q]])\n                fill = np.where(use_median, med, fill)\n            if quantize_int16:\n                fill = np.clip(np.rint(fill), -32767.0, 32767.0).astype(np.float32)\n            y[c] = np.where(bad[c], fill, x[c])\n    return y\n\n\ndef _bilinear_upsample(arr: np.ndarray, scale: int) -> np.ndarray:\n    if scale == 1:\n        return arr.astype(np.float32, copy=False)\n    c, h, w = arr.shape\n    out_h, out_w = h * scale, w * scale\n    half = np.float32(0.5)\n    fscale = np.float32(scale)\n    sy = (np.arange(out_h, dtype=np.float32) + half) / fscale - half\n    sx = (np.arange(out_w, dtype=np.float32) + half) / fscale - half\n    y0 = np.clip(np.floor(sy).astype(np.intp), 0, h - 1)\n    y1 = np.minimum(y0 + 1, h - 1)\n    wy1 = np.clip(sy - y0.astype(np.float32), np.float32(0.0), np.float32(1.0))\n    wy0 = np.float32(1.0) - wy1\n    x0 = np.clip(np.floor(sx).astype(np.intp), 0, w - 1)\n    x1 = np.minimum(x0 + 1, w - 1)\n    wx1 = np.clip(sx - x0.astype(np.float32), np.float32(0.0), np.float32(1.0))\n    wx0 = np.float32(1.0) - wx1\n    arr_f = arr.astype(np.float32, copy=False)\n    out = np.empty((c, out_h, out_w), dtype=np.float32)\n    for ci in range(c):\n        ch = arr_f[ci]\n        tmp = ch[:, x0] * wx0[None, :] + ch[:, x1] * wx1[None, :]\n        out[ci] = tmp[y0, :] * wy0[:, None] + tmp[y1, :] * wy1[:, None]\n    return out\n\n\ndef _patch_starts(extent: int, patch: int, stride: int) -> list:\n    starts = list(range(0, max(extent - patch, 0) + 1, stride))\n    return sorted(set(starts + [max(extent - patch, 0)]))\n\n\ndef _assemble_16ch_10m(arr: xr.DataArray, cfg: dict) -> np.ndarray:\n    if \"t\" not in arr.dims:\n        raise ValueError(f\"Expected temporal dimension 't' for quarterly stack, got {arr.dims}\")\n    arr = arr.transpose(\"t\", \"bands\", \"y\", \"x\")\n\n    req_bands = list(cfg[\"source_bands\"])\n    if \"bands\" in arr.coords:\n        avail = [str(b) for b in arr.coords[\"bands\"].values]\n        missing = [b for b in req_bands if b not in avail]\n        if missing:\n            raise ValueError(f\"Missing required bands {missing}; available={avail}\")\n        band_idx = [avail.index(b) for b in req_bands]\n    else:\n        if arr.sizes[\"bands\"] != len(req_bands):\n            raise ValueError(f\"Expected {len(req_bands)} bands, got {arr.sizes['bands']}\")\n        band_idx = list(range(len(req_bands)))\n\n    up = int(cfg[\"upsample_factor\"])\n    # Slice ::up before casting to float32 so we allocate only the 10 m array (~21 MB vs 340 MB).\n    raw_10 = np.asarray(arr.values[:, :, ::up, ::up], dtype=np.float32)[:, band_idx, :, :]\n\n    t_coords = arr.coords[\"t\"].values\n    q_buckets = {0: [], 1: [], 2: [], 3: []}\n    for i, ts in enumerate(t_coords):\n        month = int(pd.Timestamp(ts).month)\n        q_idx = (month - 1) // 3\n        q_buckets[q_idx].append(raw_10[i])\n\n    missing_q = [f\"Q{q + 1}\" for q in range(4) if not q_buckets[q]]\n    if missing_q:\n        raise ValueError(\n            f\"Missing quarterly mosaics {missing_q}; timestamps={[str(t) for t in t_coords]}\"\n        )\n\n    quarters = []\n    for q in range(4):\n        items = q_buckets[q]\n        if len(items) == 1:\n            quarters.append(items[0])\n        else:\n            stacked = np.stack(items, axis=0)\n            valid_any = np.isfinite(stacked).any(axis=0)\n            with np.errstate(invalid=\"ignore\"):\n                merged = np.nanmean(stacked, axis=0)\n            quarters.append(np.where(valid_any, merged, np.nan).astype(np.float32))\n\n    # Channel order: Q1..Q4 x (B04, B03, B02, B08), channel = 4 * q + b.\n    return np.concatenate(quarters, axis=0).astype(np.float32, copy=False)\n\n\ndef apply_datacube(cube: XarrayDataCube, context: dict) -> XarrayDataCube:\n    \"\"\"Run FTW-Q Hann-blended ONNX inference over a 2.5 m neighborhood tile.\"\"\"\n    cfg = _cfg(context)\n    arr = cube.get_array()\n    h25 = int(arr.sizes[\"y\"])\n    w25 = int(arr.sizes[\"x\"])\n    out_bands = list(cfg[\"output_band_names\"])\n    n_out = len(out_bands)\n\n    stack_10 = _assemble_16ch_10m(arr, cfg)\n    _, h10, w10 = stack_10.shape\n\n    any_finite = np.isfinite(stack_10).any(axis=0)\n    if not bool(any_finite.any()):\n        zeros = np.zeros((n_out, h25, w25), dtype=np.float32)\n        return XarrayDataCube(\n            xr.DataArray(\n                zeros,\n                dims=(\"bands\", \"y\", \"x\"),\n                coords={\"bands\": out_bands, \"y\": arr.coords[\"y\"], \"x\": arr.coords[\"x\"]},\n            )\n        )\n\n    # Strip GeoTrellis bufferTiles outer all-NaN strips before window31 nodata fill.\n    valid_rows = np.flatnonzero(any_finite.any(axis=1))\n    valid_cols = np.flatnonzero(any_finite.any(axis=0))\n    r0, r1 = int(valid_rows[0]), int(valid_rows[-1]) + 1\n    c0, c1 = int(valid_cols[0]), int(valid_cols[-1]) + 1\n    core = stack_10[:, r0:r1, c0:c1]\n\n    if cfg[\"nodata_fill\"] == \"window31\":\n        core = _fill_nodata_window31(\n            core,\n            window=int(cfg[\"nodata_fill_window\"]),\n            min_valid=float(cfg[\"nodata_fill_min_valid\"]),\n            nodata=int(cfg[\"nodata_value\"]),\n            quantize_int16=(cfg[\"source_dtype\"] == \"int16\"),\n        )\n    if r0 > 0 or r1 < h10 or c0 > 0 or c1 < w10:\n        core = np.pad(core, ((0, 0), (r0, h10 - r1), (c0, w10 - c1)), mode=\"edge\")\n\n    tile = core.astype(np.float32, copy=True)\n    tile /= np.float32(cfg[\"normalization_divisor\"])\n\n    up = int(cfg[\"upsample_factor\"])\n    patch = int(cfg[\"patch_size_px\"])\n    native_px = patch // up\n    native_stride = max(1, round(native_px * (1.0 - float(cfg[\"overlap_fraction\"]))))\n\n    pad_h = max(0, native_px - tile.shape[1])\n    pad_w = max(0, native_px - tile.shape[2])\n    if pad_h or pad_w:\n        tile = np.pad(tile, ((0, 0), (0, pad_h), (0, pad_w)), mode=\"edge\")\n\n    th, tw = tile.shape[1], tile.shape[2]\n    acc = np.zeros((n_out, th * up, tw * up), dtype=np.float32)\n    wsum = np.zeros((th * up, tw * up), dtype=np.float32)\n    w1d = np.hanning(patch).astype(np.float32)\n    win = np.maximum(np.outer(w1d, w1d), np.float32(cfg[\"hann_min_weight\"]))\n\n    sess = _get_session(cfg)\n    input_name = cfg[\"input_name\"]\n    output_name = cfg[\"output_name\"]\n    class_idx = list(cfg[\"output_class_indices\"])\n\n    starts = [\n        (r, c)\n        for r in _patch_starts(th, native_px, native_stride)\n        for c in _patch_starts(tw, native_px, native_stride)\n    ]\n    for r, c in starts:\n        crop = tile[:, r : r + native_px, c : c + native_px]\n        x_up = _bilinear_upsample(crop, up)[None, :, :, :]\n        logits = sess.run([output_name], {input_name: x_up})[0]\n        del x_up\n        logits -= logits.max(axis=1, keepdims=True)\n        np.exp(logits, out=logits)\n        logits /= logits.sum(axis=1, keepdims=True)\n        probs = logits[0, class_idx, :, :]\n        oy, ox = r * up, c * up\n        acc[:, oy : oy + patch, ox : ox + patch] += probs * win[None, :, :]\n        wsum[oy : oy + patch, ox : ox + patch] += win\n        del logits, probs\n\n    out = np.clip(acc / wsum[None, :, :], np.float32(0.0), np.float32(1.0))[:, :h25, :w25]\n    if bool(cfg[\"quantize_uint8\"]):\n        out = np.rint(out * np.float32(255.0)).astype(np.float32)\n\n    return XarrayDataCube(\n        xr.DataArray(\n            np.ascontiguousarray(out, dtype=np.float32),\n            dims=(\"bands\", \"y\", \"x\"),\n            coords={\"bands\": out_bands, \"y\": arr.coords[\"y\"], \"x\": arr.coords[\"x\"]},\n        )\n    )\n",
+                "context": {
+                  "checkpoint_url": "https://huggingface.co/fieldsoftheworld/ftw-q/resolve/fc182b29879d5bcf20dc4e28cb758731817fbf3f/ftw-q-unet-efb3.onnx",
+                  "onnx_filename": "ftw-q-unet-efb3.onnx",
+                  "onnx_sha256": "d14285f91870a79833aac3529650f385afec605ed415acdf2227a02a0a88d036",
+                  "onnx_size_bytes": 51037786,
+                  "input_name": "input",
+                  "output_name": "logits",
+                  "in_channels": 16,
+                  "num_classes": 3,
+                  "output_class_indices": [
+                    1,
+                    2
+                  ],
+                  "output_band_names": [
+                    "field",
+                    "boundary"
+                  ],
+                  "source_bands": [
+                    "B04",
+                    "B03",
+                    "B02",
+                    "B08"
+                  ],
+                  "upsample_factor": 4,
+                  "patch_size_px": 1536,
+                  "overlap_fraction": 0.5,
+                  "normalization_divisor": 3000.0,
+                  "nodata_value": -32768,
+                  "nodata_fill": "window31",
+                  "nodata_fill_window": 31,
+                  "nodata_fill_min_valid": 0.3,
+                  "source_dtype": "int16",
+                  "hann_min_weight": 0.001,
+                  "quantize_uint8": true,
+                  "intra_op_threads": 2
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "drop_time": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "run_inference"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "first_slice": {
+              "process_id": "first",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "cast_uint8": {
+      "process_id": "convert_data_type",
+      "arguments": {
+        "data": {
+          "from_node": "drop_time"
+        },
+        "data_type": "uint8raw"
+      },
+      "result": true
+    }
+  }
+}
