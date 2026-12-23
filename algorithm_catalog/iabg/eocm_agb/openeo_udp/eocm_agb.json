@@ -1,0 +1,1835 @@
+{
+  "process_graph": {
+    "loadcollection1": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "VV",
+          "VH"
+        ],
+        "id": "SENTINEL1_GRD",
+        "properties": {
+          "sat:orbit_state": {
+            "process_graph": {
+              "eq1": {
+                "process_id": "eq",
+                "arguments": {
+                  "x": {
+                    "from_parameter": "value"
+                  },
+                  "y": "ascending"
+                },
+                "result": true
+              }
+            }
+          }
+        },
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": {
+          "from_parameter": "temporal_extent"
+        }
+      }
+    },
+    "sarbackscatter1": {
+      "process_id": "sar_backscatter",
+      "arguments": {
+        "coefficient": "sigma0-ellipsoid",
+        "contributing_area": false,
+        "data": {
+          "from_node": "loadcollection1"
+        },
+        "elevation_model": null,
+        "ellipsoid_incidence_angle": false,
+        "local_incidence_angle": false,
+        "mask": false,
+        "noise_removal": true
+      }
+    },
+    "apply1": {
+      "process_id": "apply",
+      "arguments": {
+        "data": {
+          "from_node": "sarbackscatter1"
+        },
+        "process": {
+          "process_graph": {
+            "log1": {
+              "process_id": "log",
+              "arguments": {
+                "base": 10,
+                "x": {
+                  "from_parameter": "x"
+                }
+              }
+            },
+            "multiply1": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 10,
+                "y": {
+                  "from_node": "log1"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension1": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "apply1"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median1": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "apply2": {
+      "process_id": "apply",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension1"
+        },
+        "process": {
+          "process_graph": {
+            "clip1": {
+              "process_id": "clip",
+              "arguments": {
+                "max": 10,
+                "min": -50,
+                "x": {
+                  "from_parameter": "x"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels1": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "apply2"
+        },
+        "dimension": "bands",
+        "target": [
+          "VV_asc",
+          "VH_asc"
+        ]
+      }
+    },
+    "loadcollection2": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "VV",
+          "VH"
+        ],
+        "id": "SENTINEL1_GRD",
+        "properties": {
+          "sat:orbit_state": {
+            "process_graph": {
+              "eq2": {
+                "process_id": "eq",
+                "arguments": {
+                  "x": {
+                    "from_parameter": "value"
+                  },
+                  "y": "descending"
+                },
+                "result": true
+              }
+            }
+          }
+        },
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": {
+          "from_parameter": "temporal_extent"
+        }
+      }
+    },
+    "sarbackscatter2": {
+      "process_id": "sar_backscatter",
+      "arguments": {
+        "coefficient": "sigma0-ellipsoid",
+        "contributing_area": false,
+        "data": {
+          "from_node": "loadcollection2"
+        },
+        "elevation_model": null,
+        "ellipsoid_incidence_angle": false,
+        "local_incidence_angle": false,
+        "mask": false,
+        "noise_removal": true
+      }
+    },
+    "apply3": {
+      "process_id": "apply",
+      "arguments": {
+        "data": {
+          "from_node": "sarbackscatter2"
+        },
+        "process": {
+          "process_graph": {
+            "log2": {
+              "process_id": "log",
+              "arguments": {
+                "base": 10,
+                "x": {
+                  "from_parameter": "x"
+                }
+              }
+            },
+            "multiply2": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 10,
+                "y": {
+                  "from_node": "log2"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "reducedimension2": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "apply3"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median2": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "apply4": {
+      "process_id": "apply",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension2"
+        },
+        "process": {
+          "process_graph": {
+            "clip2": {
+              "process_id": "clip",
+              "arguments": {
+                "max": 10,
+                "min": -50,
+                "x": {
+                  "from_parameter": "x"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels2": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "apply4"
+        },
+        "dimension": "bands",
+        "target": [
+          "VV_desc",
+          "VH_desc"
+        ]
+      }
+    },
+    "mergecubes1": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "renamelabels1"
+        },
+        "cube2": {
+          "from_node": "renamelabels2"
+        }
+      }
+    },
+    "loadcollection3": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          "B02",
+          "B03",
+          "B04",
+          "B05",
+          "B06",
+          "B07",
+          "B08",
+          "B8A",
+          "B11",
+          "B12",
+          "SCL"
+        ],
+        "id": "SENTINEL2_L2A",
+        "properties": {
+          "eo:cloud_cover": {
+            "process_graph": {
+              "lte1": {
+                "process_id": "lte",
+                "arguments": {
+                  "x": {
+                    "from_parameter": "value"
+                  },
+                  "y": 15
+                },
+                "result": true
+              }
+            }
+          }
+        },
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "temporal_extent": {
+          "from_parameter": "temporal_extent"
+        }
+      }
+    },
+    "filterbands1": {
+      "process_id": "filter_bands",
+      "arguments": {
+        "bands": [
+          "B02",
+          "B03",
+          "B04",
+          "B05",
+          "B06",
+          "B07",
+          "B08",
+          "B8A",
+          "B11",
+          "B12"
+        ],
+        "data": {
+          "from_node": "loadcollection3"
+        }
+      }
+    },
+    "reducedimension3": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection3"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "arrayelement1": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 10
+              }
+            },
+            "eq3": {
+              "process_id": "eq",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement1"
+                },
+                "y": 8
+              }
+            },
+            "eq4": {
+              "process_id": "eq",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement1"
+                },
+                "y": 9
+              }
+            },
+            "or1": {
+              "process_id": "or",
+              "arguments": {
+                "x": {
+                  "from_node": "eq3"
+                },
+                "y": {
+                  "from_node": "eq4"
+                }
+              }
+            },
+            "eq5": {
+              "process_id": "eq",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement1"
+                },
+                "y": 10
+              }
+            },
+            "or2": {
+              "process_id": "or",
+              "arguments": {
+                "x": {
+                  "from_node": "or1"
+                },
+                "y": {
+                  "from_node": "eq5"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "mask1": {
+      "process_id": "mask",
+      "arguments": {
+        "data": {
+          "from_node": "filterbands1"
+        },
+        "mask": {
+          "from_node": "reducedimension3"
+        }
+      }
+    },
+    "reducedimension4": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "mask1"
+        },
+        "dimension": "t",
+        "reducer": {
+          "process_graph": {
+            "median3": {
+              "process_id": "median",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "resamplespatial1": {
+      "process_id": "resample_spatial",
+      "arguments": {
+        "align": "upper-left",
+        "data": {
+          "from_node": "reducedimension4"
+        },
+        "method": "near",
+        "projection": null,
+        "resolution": 30
+      }
+    },
+    "applydimension1": {
+      "process_id": "apply_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "resamplespatial1"
+        },
+        "dimension": "bands",
+        "process": {
+          "process_graph": {
+            "arrayelement2": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 6
+              }
+            },
+            "arrayelement3": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 2
+              }
+            },
+            "subtract1": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement2"
+                },
+                "y": {
+                  "from_node": "arrayelement3"
+                }
+              }
+            },
+            "add1": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement2"
+                },
+                "y": {
+                  "from_node": "arrayelement3"
+                }
+              }
+            },
+            "divide1": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract1"
+                },
+                "y": {
+                  "from_node": "add1"
+                }
+              }
+            },
+            "divide2": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement2"
+                },
+                "y": 10000
+              }
+            },
+            "divide3": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement3"
+                },
+                "y": 10000
+              }
+            },
+            "subtract2": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "divide2"
+                },
+                "y": {
+                  "from_node": "divide3"
+                }
+              }
+            },
+            "multiply3": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 6,
+                "y": {
+                  "from_node": "divide3"
+                }
+              }
+            },
+            "add2": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "divide2"
+                },
+                "y": {
+                  "from_node": "multiply3"
+                }
+              }
+            },
+            "arrayelement4": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "divide4": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement4"
+                },
+                "y": 10000
+              }
+            },
+            "multiply4": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 7.5,
+                "y": {
+                  "from_node": "divide4"
+                }
+              }
+            },
+            "subtract3": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "add2"
+                },
+                "y": {
+                  "from_node": "multiply4"
+                }
+              }
+            },
+            "add3": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract3"
+                },
+                "y": 1
+              }
+            },
+            "divide5": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract2"
+                },
+                "y": {
+                  "from_node": "add3"
+                }
+              }
+            },
+            "multiply5": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 2.5,
+                "y": {
+                  "from_node": "divide5"
+                }
+              }
+            },
+            "subtract4": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "divide2"
+                },
+                "y": {
+                  "from_node": "divide3"
+                }
+              }
+            },
+            "add4": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "divide2"
+                },
+                "y": {
+                  "from_node": "divide3"
+                }
+              }
+            },
+            "add5": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "add4"
+                },
+                "y": 0.5
+              }
+            },
+            "divide6": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract4"
+                },
+                "y": {
+                  "from_node": "add5"
+                }
+              }
+            },
+            "multiply6": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": {
+                  "from_node": "divide6"
+                },
+                "y": 1.5
+              }
+            },
+            "arrayelement5": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 3
+              }
+            },
+            "subtract5": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement2"
+                },
+                "y": {
+                  "from_node": "arrayelement5"
+                }
+              }
+            },
+            "add6": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement2"
+                },
+                "y": {
+                  "from_node": "arrayelement5"
+                }
+              }
+            },
+            "divide7": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract5"
+                },
+                "y": {
+                  "from_node": "add6"
+                }
+              }
+            },
+            "arrayelement6": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "subtract6": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement2"
+                },
+                "y": {
+                  "from_node": "arrayelement6"
+                }
+              }
+            },
+            "add7": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement2"
+                },
+                "y": {
+                  "from_node": "arrayelement6"
+                }
+              }
+            },
+            "divide8": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract6"
+                },
+                "y": {
+                  "from_node": "add7"
+                }
+              }
+            },
+            "arrayelement7": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 8
+              }
+            },
+            "subtract7": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement2"
+                },
+                "y": {
+                  "from_node": "arrayelement7"
+                }
+              }
+            },
+            "add8": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement2"
+                },
+                "y": {
+                  "from_node": "arrayelement7"
+                }
+              }
+            },
+            "divide9": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract7"
+                },
+                "y": {
+                  "from_node": "add8"
+                }
+              }
+            },
+            "arraycreate1": {
+              "process_id": "array_create",
+              "arguments": {
+                "data": [
+                  {
+                    "from_node": "divide1"
+                  },
+                  {
+                    "from_node": "multiply5"
+                  },
+                  {
+                    "from_node": "multiply6"
+                  },
+                  {
+                    "from_node": "divide7"
+                  },
+                  {
+                    "from_node": "divide8"
+                  },
+                  {
+                    "from_node": "divide9"
+                  }
+                ]
+              }
+            },
+            "arrayconcat1": {
+              "process_id": "array_concat",
+              "arguments": {
+                "array1": {
+                  "from_parameter": "data"
+                },
+                "array2": {
+                  "from_node": "arraycreate1"
+                }
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels3": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "applydimension1"
+        },
+        "dimension": "bands",
+        "target": [
+          "B2",
+          "B3",
+          "B4",
+          "B5",
+          "B6",
+          "B7",
+          "B8",
+          "B8A",
+          "B11",
+          "B12",
+          "NDVI",
+          "EVI",
+          "SAVI",
+          "NDRE",
+          "GNDVI",
+          "NDMI"
+        ]
+      }
+    },
+    "resamplecubespatial1": {
+      "process_id": "resample_cube_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes1"
+        },
+        "method": "near",
+        "target": {
+          "from_node": "renamelabels3"
+        }
+      }
+    },
+    "applyneighborhood1": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "data": {
+          "from_node": "resamplecubespatial1"
+        },
+        "overlap": [
+          {
+            "dimension": "x",
+            "value": 8,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 8,
+            "unit": "px"
+          }
+        ],
+        "process": {
+          "process_graph": {
+            "runudf1": {
+              "process_id": "run_udf",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"\nopenEO UDF: simplified Lee speckle filter for the Sentinel-1 composites.\n\nApplied with apply_neighborhood on the Sentinel-1 dB median composite\n(bands VV_asc, VH_asc, VV_desc, VH_desc), AFTER resampling to the 30 m grid.\n\nPer band, per chunk:\n    mean, var   = 3x3 local mean / variance\n    overall_var = variance over the whole chunk\n    weight      = clip((var - overall_var) / max(var, eps), 0, 1)\n    out         = mean + (x - mean) * weight\n\nNote: openEO processes the cube in chunks, so the overall variance is computed\nper chunk (not over the whole area of interest).\n\nInput/output: same dims and band labels, numpy only (no extra dependencies).\n\"\"\"\n\nimport numpy as np\nimport xarray as xr\n\n_EPS = 1e-6\n\n\ndef _box_mean_3x3(a: np.ndarray) -> np.ndarray:\n    \"\"\"3x3 moving average with edge padding (a must be NaN-free).\"\"\"\n    ny, nx = a.shape\n    p = np.pad(a, 1, mode=\"edge\")\n    s = np.zeros_like(a, dtype=np.float64)\n    for i in range(3):\n        for j in range(3):\n            s += p[i:i + ny, j:j + nx]\n    return s / 9.0\n\n\ndef _lee_2d(a: np.ndarray) -> np.ndarray:\n    valid = np.isfinite(a)\n    if not valid.any():\n        return a\n    a64 = a.astype(np.float64)\n    filled = np.where(valid, a64, np.nanmean(a64))\n    mean = _box_mean_3x3(filled)\n    var = np.maximum(_box_mean_3x3(filled ** 2) - mean ** 2, 0.0)\n    overall_var = np.nanvar(a64)\n    weight = np.clip((var - overall_var) / np.maximum(var, _EPS), 0.0, 1.0)\n    out = mean + (filled - mean) * weight\n    out[~valid] = np.nan\n    return out.astype(np.float32)\n\n\ndef apply_datacube(cube: xr.DataArray, context: dict) -> xr.DataArray:\n    other = [d for d in cube.dims if d not in (\"y\", \"x\")]\n    arr = cube.transpose(*other, \"y\", \"x\").values\n    lead_shape = arr.shape[:-2]\n    flat = arr.reshape((-1,) + arr.shape[-2:])\n    out = np.stack([_lee_2d(band) for band in flat]).reshape(arr.shape)\n    result = xr.DataArray(out, dims=other + [\"y\", \"x\"],\n                          coords={d: cube.coords[d] for d in cube.dims if d in cube.coords})\n    return result.transpose(*cube.dims)\n"
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "value": 240,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 240,
+            "unit": "px"
+          }
+        ]
+      }
+    },
+    "applydimension2": {
+      "process_id": "apply_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "applyneighborhood1"
+        },
+        "dimension": "bands",
+        "process": {
+          "process_graph": {
+            "arrayelement8": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "arrayelement9": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 2
+              }
+            },
+            "arrayelement10": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "isvalid1": {
+              "process_id": "is_valid",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement10"
+                }
+              }
+            },
+            "if1": {
+              "process_id": "if",
+              "arguments": {
+                "accept": {
+                  "from_node": "arrayelement8"
+                },
+                "reject": {
+                  "from_node": "arrayelement9"
+                },
+                "value": {
+                  "from_node": "isvalid1"
+                }
+              }
+            },
+            "arrayelement11": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "arrayelement12": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 3
+              }
+            },
+            "arrayelement13": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "isvalid2": {
+              "process_id": "is_valid",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement13"
+                }
+              }
+            },
+            "if2": {
+              "process_id": "if",
+              "arguments": {
+                "accept": {
+                  "from_node": "arrayelement11"
+                },
+                "reject": {
+                  "from_node": "arrayelement12"
+                },
+                "value": {
+                  "from_node": "isvalid2"
+                }
+              }
+            },
+            "arrayelement14": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 2
+              }
+            },
+            "arrayelement15": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 0
+              }
+            },
+            "arrayelement16": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 2
+              }
+            },
+            "isvalid3": {
+              "process_id": "is_valid",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement16"
+                }
+              }
+            },
+            "if3": {
+              "process_id": "if",
+              "arguments": {
+                "accept": {
+                  "from_node": "arrayelement14"
+                },
+                "reject": {
+                  "from_node": "arrayelement15"
+                },
+                "value": {
+                  "from_node": "isvalid3"
+                }
+              }
+            },
+            "arrayelement17": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 3
+              }
+            },
+            "arrayelement18": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 1
+              }
+            },
+            "arrayelement19": {
+              "process_id": "array_element",
+              "arguments": {
+                "data": {
+                  "from_parameter": "data"
+                },
+                "index": 3
+              }
+            },
+            "isvalid4": {
+              "process_id": "is_valid",
+              "arguments": {
+                "x": {
+                  "from_node": "arrayelement19"
+                }
+              }
+            },
+            "if4": {
+              "process_id": "if",
+              "arguments": {
+                "accept": {
+                  "from_node": "arrayelement17"
+                },
+                "reject": {
+                  "from_node": "arrayelement18"
+                },
+                "value": {
+                  "from_node": "isvalid4"
+                }
+              }
+            },
+            "subtract8": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "if1"
+                },
+                "y": {
+                  "from_node": "if2"
+                }
+              }
+            },
+            "divide10": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "if1"
+                },
+                "y": 10
+              }
+            },
+            "power1": {
+              "process_id": "power",
+              "arguments": {
+                "base": 10,
+                "p": {
+                  "from_node": "divide10"
+                }
+              }
+            },
+            "divide11": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "if2"
+                },
+                "y": 10
+              }
+            },
+            "power2": {
+              "process_id": "power",
+              "arguments": {
+                "base": 10,
+                "p": {
+                  "from_node": "divide11"
+                }
+              }
+            },
+            "clip3": {
+              "process_id": "clip",
+              "arguments": {
+                "max": 1e+30,
+                "min": 1e-06,
+                "x": {
+                  "from_node": "power2"
+                }
+              }
+            },
+            "divide12": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "power1"
+                },
+                "y": {
+                  "from_node": "clip3"
+                }
+              }
+            },
+            "multiply7": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 4,
+                "y": {
+                  "from_node": "power2"
+                }
+              }
+            },
+            "add9": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "power1"
+                },
+                "y": {
+                  "from_node": "power2"
+                }
+              }
+            },
+            "clip4": {
+              "process_id": "clip",
+              "arguments": {
+                "max": 1e+30,
+                "min": 1e-06,
+                "x": {
+                  "from_node": "add9"
+                }
+              }
+            },
+            "divide13": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "multiply7"
+                },
+                "y": {
+                  "from_node": "clip4"
+                }
+              }
+            },
+            "subtract9": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "power1"
+                },
+                "y": {
+                  "from_node": "power2"
+                }
+              }
+            },
+            "divide14": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract9"
+                },
+                "y": {
+                  "from_node": "clip4"
+                }
+              }
+            },
+            "subtract10": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "if3"
+                },
+                "y": {
+                  "from_node": "if4"
+                }
+              }
+            },
+            "divide15": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "if3"
+                },
+                "y": 10
+              }
+            },
+            "power3": {
+              "process_id": "power",
+              "arguments": {
+                "base": 10,
+                "p": {
+                  "from_node": "divide15"
+                }
+              }
+            },
+            "divide16": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "if4"
+                },
+                "y": 10
+              }
+            },
+            "power4": {
+              "process_id": "power",
+              "arguments": {
+                "base": 10,
+                "p": {
+                  "from_node": "divide16"
+                }
+              }
+            },
+            "clip5": {
+              "process_id": "clip",
+              "arguments": {
+                "max": 1e+30,
+                "min": 1e-06,
+                "x": {
+                  "from_node": "power4"
+                }
+              }
+            },
+            "divide17": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "power3"
+                },
+                "y": {
+                  "from_node": "clip5"
+                }
+              }
+            },
+            "multiply8": {
+              "process_id": "multiply",
+              "arguments": {
+                "x": 4,
+                "y": {
+                  "from_node": "power4"
+                }
+              }
+            },
+            "add10": {
+              "process_id": "add",
+              "arguments": {
+                "x": {
+                  "from_node": "power3"
+                },
+                "y": {
+                  "from_node": "power4"
+                }
+              }
+            },
+            "clip6": {
+              "process_id": "clip",
+              "arguments": {
+                "max": 1e+30,
+                "min": 1e-06,
+                "x": {
+                  "from_node": "add10"
+                }
+              }
+            },
+            "divide18": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "multiply8"
+                },
+                "y": {
+                  "from_node": "clip6"
+                }
+              }
+            },
+            "subtract11": {
+              "process_id": "subtract",
+              "arguments": {
+                "x": {
+                  "from_node": "power3"
+                },
+                "y": {
+                  "from_node": "power4"
+                }
+              }
+            },
+            "divide19": {
+              "process_id": "divide",
+              "arguments": {
+                "x": {
+                  "from_node": "subtract11"
+                },
+                "y": {
+                  "from_node": "clip6"
+                }
+              }
+            },
+            "arraycreate2": {
+              "process_id": "array_create",
+              "arguments": {
+                "data": [
+                  {
+                    "from_node": "if1"
+                  },
+                  {
+                    "from_node": "if2"
+                  },
+                  {
+                    "from_node": "if3"
+                  },
+                  {
+                    "from_node": "if4"
+                  },
+                  {
+                    "from_node": "subtract8"
+                  },
+                  {
+                    "from_node": "divide12"
+                  },
+                  {
+                    "from_node": "divide13"
+                  },
+                  {
+                    "from_node": "divide14"
+                  },
+                  {
+                    "from_node": "subtract10"
+                  },
+                  {
+                    "from_node": "divide17"
+                  },
+                  {
+                    "from_node": "divide18"
+                  },
+                  {
+                    "from_node": "divide19"
+                  }
+                ]
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "renamelabels4": {
+      "process_id": "rename_labels",
+      "arguments": {
+        "data": {
+          "from_node": "applydimension2"
+        },
+        "dimension": "bands",
+        "target": [
+          "VV_asc",
+          "VH_asc",
+          "VV_desc",
+          "VH_desc",
+          "VV_VH_diff_dB_asc",
+          "VV_VH_ratio_lin_asc",
+          "RVI_asc",
+          "NDPI_asc",
+          "VV_VH_diff_dB_desc",
+          "VV_VH_ratio_lin_desc",
+          "RVI_desc",
+          "NDPI_desc"
+        ]
+      }
+    },
+    "mergecubes2": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "renamelabels4"
+        },
+        "cube2": {
+          "from_node": "renamelabels3"
+        }
+      }
+    },
+    "loadstac1": {
+      "process_id": "load_stac",
+      "arguments": {
+        "bands": [
+          "HH",
+          "HV",
+          "HH_HV_diff_dB",
+          "HH_HV_ratio_lin",
+          "RVI_L",
+          "NDPI_L"
+        ],
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        },
+        "url": "https://github.com/eoiabg/eocm-agb-model/releases/download/alos2-vichada-v3/alos2_features_vichada_v3_item.json"
+      }
+    },
+    "resamplecubespatial2": {
+      "process_id": "resample_cube_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "loadstac1"
+        },
+        "method": "near",
+        "target": {
+          "from_node": "renamelabels3"
+        }
+      }
+    },
+    "mergecubes3": {
+      "process_id": "merge_cubes",
+      "arguments": {
+        "cube1": {
+          "from_node": "mergecubes2"
+        },
+        "cube2": {
+          "from_node": "resamplecubespatial2"
+        }
+      }
+    },
+    "reducedimension5": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "mergecubes3"
+        },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "runudf2": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+                  "model_url": "https://github.com/eoiabg/eocm-agb-model/releases/download/v1.0.0/rf_model.onnx",
+                  "calibrator": {
+                    "type": "isotonic_interp",
+                    "x_thresholds": [
+                      3.9786228559020826,
+                      7.154017391945377,
+                      7.158034337731885,
+                      8.973348277526886,
+                      8.997498652437995,
+                      9.270130219468314,
+                      9.346235869634626,
+                      9.673670457398508,
+                      10.103753637464473,
+                      10.480016214183516,
+                      10.697514676628439,
+                      10.83148028674732,
+                      10.906181468195175,
+                      12.336068521226027,
+                      12.396576160051673,
+                      12.455140253300113,
+                      12.605264610534405,
+                      13.29987851792718,
+                      13.308735546831546,
+                      15.325374993869202,
+                      15.433637138116273,
+                      16.212787161524282,
+                      16.29006075948919,
+                      16.44536776758325,
+                      16.68638691273381,
+                      19.086543231621846,
+                      19.157716511416623,
+                      21.92352626675588,
+                      22.002613715853688,
+                      22.891570508091025,
+                      22.90229824243086,
+                      23.75770536092689,
+                      23.83931311065871,
+                      25.393525737846506,
+                      25.418929270256317,
+                      25.46277897348258,
+                      28.351706197764504,
+                      28.55764968749487,
+                      32.199810165489616,
+                      32.25836234770171,
+                      32.62566275408154,
+                      32.69925692562256,
+                      32.972197759635435,
+                      32.97262128485078,
+                      33.665828937590064,
+                      33.70016294580751,
+                      33.81683271654569,
+                      33.93662024553302,
+                      41.38667079345031,
+                      41.404167492742545,
+                      45.278042273365074,
+                      45.37898260785846,
+                      47.60371689827468,
+                      47.62638623848211,
+                      47.63698566700404,
+                      47.855734665209255,
+                      51.14530934635128,
+                      51.2444866428264,
+                      52.10125749405526,
+                      52.162693719511466,
+                      55.93567463700002,
+                      56.34668392666238,
+                      66.3906937599382,
+                      66.40538094843126,
+                      68.05799373168435,
+                      68.25864180634534,
+                      70.91098860739125,
+                      71.03086559034547,
+                      74.9955452182809,
+                      75.06528090020034,
+                      88.45627029214558,
+                      88.56014563172737,
+                      89.45490902030983,
+                      89.8965162692708,
+                      90.01775988090085,
+                      90.95140899078879,
+                      91.24421859968677,
+                      98.10625402519163,
+                      102.36172005648795,
+                      111.69403931741576,
+                      115.83724483157675
+                    ],
+                    "y_thresholds": [
+                      1.7646100411598746,
+                      1.7646100411598746,
+                      4.245610318262237,
+                      4.245610318262237,
+                      4.843835623941958,
+                      4.843835623941958,
+                      7.6971460135442795,
+                      7.6971460135442795,
+                      7.699903424092389,
+                      7.699903424092389,
+                      9.565068235117183,
+                      9.565068235117183,
+                      10.480493647935765,
+                      10.480493647935765,
+                      10.922175117881359,
+                      10.922175117881359,
+                      11.144047952387325,
+                      11.144047952387325,
+                      13.922933075470397,
+                      13.922933075470397,
+                      15.94652210452343,
+                      15.94652210452343,
+                      16.48973824690668,
+                      16.48973824690668,
+                      17.21854305534822,
+                      17.21854305534822,
+                      19.924517763173387,
+                      19.924517763173387,
+                      19.951582674564794,
+                      19.951582674564794,
+                      20.569723965055772,
+                      20.569723965055772,
+                      22.7047889068508,
+                      22.7047889068508,
+                      24.19377665680646,
+                      25.799166994720245,
+                      25.799166994720245,
+                      28.93231785655659,
+                      28.93231785655659,
+                      28.971356714862992,
+                      28.971356714862992,
+                      31.49110383955326,
+                      31.49110383955326,
+                      32.69373205052952,
+                      32.69373205052952,
+                      33.55553990901166,
+                      33.55553990901166,
+                      34.25523060522815,
+                      34.25523060522815,
+                      40.81519269530843,
+                      40.81519269530843,
+                      43.33006685912416,
+                      43.33006685912416,
+                      45.78688398076077,
+                      45.78688398076077,
+                      48.62158682277397,
+                      48.62158682277397,
+                      50.28099231367772,
+                      50.28099231367772,
+                      58.19172144971877,
+                      58.19172144971877,
+                      61.457384477041224,
+                      61.457384477041224,
+                      64.98263022209899,
+                      64.98263022209899,
+                      66.67563853417177,
+                      66.67563853417177,
+                      68.96340561103781,
+                      68.96340561103781,
+                      81.64509347724473,
+                      81.64509347724473,
+                      83.31936695467255,
+                      83.31936695467255,
+                      85.87143600492644,
+                      85.87143600492644,
+                      94.03531531128895,
+                      107.16868758461491,
+                      107.16868758461491,
+                      160.44879274568623,
+                      160.44879274568623,
+                      170.1009091349675
+                    ],
+                    "out_of_bounds": "clip"
+                  },
+                  "feature_columns": [
+                    "VV_asc",
+                    "VH_asc",
+                    "VV_desc",
+                    "VH_desc",
+                    "VV_VH_diff_dB_asc",
+                    "VV_VH_ratio_lin_asc",
+                    "RVI_asc",
+                    "NDPI_asc",
+                    "VV_VH_diff_dB_desc",
+                    "VV_VH_ratio_lin_desc",
+                    "RVI_desc",
+                    "NDPI_desc",
+                    "B2",
+                    "B3",
+                    "B4",
+                    "B5",
+                    "B6",
+                    "B7",
+                    "B8",
+                    "B8A",
+                    "B11",
+                    "B12",
+                    "NDVI",
+                    "EVI",
+                    "SAVI",
+                    "NDRE",
+                    "GNDVI",
+                    "NDMI",
+                    "HH",
+                    "HV",
+                    "HH_HV_diff_dB",
+                    "HH_HV_ratio_lin",
+                    "RVI_L",
+                    "NDPI_L"
+                  ],
+                  "nodata": -9999.0
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": "\"\"\"\nopenEO UDF: AGB prediction with RF (ONNX) + bias calibration.\n\nInput cube : dims (bands, y, x) or (t, bands, y, x), float, band labels must\n             include every name in context[\"feature_columns\"] (any order).\nOutput     : same dims without \"bands\" -> one AGB value per pixel (Mg/ha).\n\nIntended use (reduce over the bands dimension):\n    udf = openeo.UDF.from_file(\"udf_agb_predict.py\", context={...})\n    agb = feature_cube.reduce_dimension(dimension=\"bands\", reducer=udf)\n\ncontext keys:\n    feature_columns : list[str]  model input order (rf_feature_columns.json)\n    calibrator      : dict       contents of rf_calibrator.json\n    model_url       : str        HTTPS URL of rf_model.onnx   (backend)\n    model_path      : str        local path to rf_model.onnx  (local testing;\n                                 takes precedence over model_url)\n    nodata          : float      optional numeric nodata value to mask\n\nDependencies: onnxruntime is NOT part of the backend environment. In the UDP it\nis provided by the job option \"udf-dependency-archives\" (set as\ndefault_job_options in the process definition), which unpacks the archive into\nthe folder \"onnx_deps\" in the worker's working directory.\n\"\"\"\n\nimport functools\nimport os\nimport sys\nimport tempfile\nimport urllib.request\n\nimport numpy as np\nimport xarray as xr\n\n_BATCH_ROWS = 1_000_000  # pixels per ONNX call, limits peak memory\n\n\ndef _get_model_path(context: dict) -> str:\n    \"\"\"Return a local path to the ONNX model, downloading it once per worker.\"\"\"\n    if context.get(\"model_path\"):\n        return context[\"model_path\"]\n\n    url = context[\"model_url\"]\n    cache_dir = os.path.join(tempfile.gettempdir(), \"agb_model_cache\")\n    os.makedirs(cache_dir, exist_ok=True)\n    local = os.path.join(cache_dir, os.path.basename(url.split(\"?\")[0]))\n    if not os.path.exists(local):\n        tmp = f\"{local}.part{os.getpid()}\"\n        urllib.request.urlretrieve(url, tmp)\n        os.replace(tmp, local)  # atomic: parallel workers never see a partial file\n    return local\n\n\n_DEPS_DIR = \"onnx_deps\"   # folder name after \"#\" in udf-dependency-archives\n\n\ndef _import_onnxruntime():\n    \"\"\"\n    Import onnxruntime from the dependency archive (folder \"onnx_deps\"),\n    or from the local environment when testing outside openEO.\n    \"\"\"\n    if os.path.isdir(_DEPS_DIR) and _DEPS_DIR not in sys.path:\n        sys.path.insert(0, _DEPS_DIR)\n    try:\n        import onnxruntime as ort\n    except ImportError as exc:\n        raise ImportError(\n            \"onnxruntime not found. In openEO it must be provided with the job option \"\n            \"'udf-dependency-archives' (folder '#onnx_deps'); locally: pip install onnxruntime\"\n        ) from exc\n    try:\n        from openeo.udf import inspect\n        inspect(message=f\"onnxruntime {ort.__version__} loaded from {os.path.dirname(ort.__file__)}\")\n    except Exception:\n        pass\n    return ort\n\n\n@functools.lru_cache(maxsize=2)\ndef _get_session(path: str):\n    \"\"\"Create the ONNX session once per process and reuse it for every chunk.\"\"\"\n    ort = _import_onnxruntime()\n\n    opts = ort.SessionOptions()\n    # Executors already run in parallel; avoid thread oversubscription\n    opts.intra_op_num_threads = 1\n    opts.inter_op_num_threads = 1\n    return ort.InferenceSession(path, sess_options=opts,\n                                providers=[\"CPUExecutionProvider\"])\n\n\ndef _calibrate(y_raw: np.ndarray, calib: dict) -> np.ndarray:\n    \"\"\"Reproduce sklearn IsotonicRegression.predict with numpy only.\"\"\"\n    x_t = np.asarray(calib[\"x_thresholds\"], dtype=np.float64)\n    y_t = np.asarray(calib[\"y_thresholds\"], dtype=np.float64)\n    y = np.interp(y_raw.astype(np.float64), x_t, y_t)\n    if calib.get(\"out_of_bounds\") == \"nan\":\n        y = np.where((y_raw < x_t[0]) | (y_raw > x_t[-1]), np.nan, y)\n    return y.astype(np.float32)\n\n\ndef apply_datacube(cube: xr.DataArray, context: dict) -> xr.DataArray:\n    feats = list(context[\"feature_columns\"])\n\n    # 1) Order bands by NAME to match the model's training order\n    labels = [str(b) for b in cube.coords[\"bands\"].values]\n    missing = [f for f in feats if f not in labels]\n    if missing:\n        raise ValueError(f\"Missing bands in input cube: {missing}. Got: {labels}\")\n    cube = cube.sel(bands=feats)\n\n    # 2) Flatten to (pixels, features)\n    other_dims = [d for d in cube.dims if d != \"bands\"]\n    arr = cube.transpose(*other_dims, \"bands\").values.astype(np.float32)\n    out_shape = arr.shape[:-1]\n    X = arr.reshape(-1, len(feats))\n\n    # 3) Mask invalid pixels\n    valid = np.isfinite(X).all(axis=1)\n    nodata = context.get(\"nodata\")\n    if nodata is not None:\n        valid &= ~(X == nodata).any(axis=1)\n\n    # 4) Predict valid pixels only: RF (ONNX) -> calibration (lookup table)\n    out = np.full(X.shape[0], np.nan, dtype=np.float32)\n    valid_idx = np.flatnonzero(valid)\n    if valid_idx.size:\n        sess = _get_session(_get_model_path(context))\n        input_name = sess.get_inputs()[0].name\n        for start in range(0, valid_idx.size, _BATCH_ROWS):\n            rows = valid_idx[start:start + _BATCH_ROWS]\n            raw = sess.run(None, {input_name: X[rows]})[0].ravel()\n            out[rows] = _calibrate(raw, context[\"calibrator\"])\n\n    coords = {d: cube.coords[d] for d in other_dims if d in cube.coords}\n    return xr.DataArray(out.reshape(out_shape), dims=other_dims,\n                        coords=coords, name=\"AGB\")\n"
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "adddimension1": {
+      "process_id": "add_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "reducedimension5"
+        },
+        "label": "AGB_t_ha",
+        "name": "bands",
+        "type": "bands"
+      }
+    },
+    "maskpolygon1": {
+      "process_id": "mask_polygon",
+      "arguments": {
+        "data": {
+          "from_node": "adddimension1"
+        },
+        "mask": {
+          "from_parameter": "spatial_extent"
+        }
+      },
+      "result": true
+    }
+  },
+  "id": "eocm_agb",
+  "summary": "Aboveground biomass (AGB, t/ha) from Sentinel-1, Sentinel-2 and ALOS-2",
+  "description": "Estimates aboveground biomass (AGB) in t/ha at 30 m resolution with a Random Forest\nmodel (ONNX) and a bias calibration. The model uses 34 features:\nSentinel-1 and Sentinel-2 median composites and indices, computed on CDSE for the\nrequested period, plus six precomputed ALOS-2/PALSAR-2 features (HH, HV and four\nderived indices) loaded from a static STAC item.\n\n## Coverage\nThe service covers the EOCM study area in the Vichada department, Colombia\n(bbox -70.090, 4.633, -67.621, 6.278; about 50,000 km\u00b2). The area of interest\n(`spatial_extent`) must lie within this area. Coverage polygon: https://raw.githubusercontent.com/eoiabg/eocm-agb-model/main/openeo_udp/coverage_eocm_agb.geojson\n\n## Validation\nFor the same input features, the openEO output is identical to the prediction of\nthe original scikit-learn model (r = 1.000).\n\n## Performance\nA batch job over a 3.5 km\u00b2 test area completed in under 4 minutes.\nCredit consumption is tracked by the APEx benchmark.\n\n## Limitations\n- The ALOS-2 features represent a fixed period (2025-12-09 to 2026-01-10);\n  `temporal_extent` applies to Sentinel-1 and Sentinel-2 only.\n- The model was trained on plantation plots; estimates outside plantation stands\n  (e.g. natural savanna, gallery forest, pasture) are extrapolations and not validated.\n- About 3 % of the study area is covered by a single ALOS-2 acquisition and may\n  show more speckle.\n- Where only one Sentinel-1 orbit direction (ascending or descending) is available\n  in the requested period, its values are also used for the missing direction.\n- The Sentinel-1 speckle filter uses statistics per processing chunk.\n\n## Data credits\nContains modified Copernicus Sentinel data.\nContains modified JAXA ALOS-2/PALSAR-2 data (JAXA EORC).\n",
+  "default_job_options": {
+    "udf-dependency-archives": [
+      "https://s3.waw3-1.cloudferro.com/swift/v1/project_dependencies/onnx_deps_python311.zip#onnx_deps"
+    ]
+  },
+  "parameters": [
+    {
+      "name": "spatial_extent",
+      "description": "Area of interest as GeoJSON Polygon or MultiPolygon (EPSG:4326). The output is clipped to this geometry.",
+      "schema": {
+        "type": "object",
+        "subtype": "geojson"
+      }
+    },
+    {
+      "name": "temporal_extent",
+      "description": "Compositing period for Sentinel-1 and Sentinel-2 as [start, end] (end exclusive), for example about one month.",
+      "schema": {
+        "type": "array",
+        "subtype": "temporal-interval",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "default": [
+        "2025-12-09",
+        "2026-01-10"
+      ],
+      "optional": true
+    }
+  ]
+}
