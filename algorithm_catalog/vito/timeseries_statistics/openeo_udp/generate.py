@@ -14,9 +14,13 @@ from pathlib import Path
 
 import openeo
 from openeo.api.process import Parameter
+from openeo.internal.graph_building import PGNode
 from openeo.processes import is_valid
 from openeo.rest.datacube import CollectionMetadata, DataCube
 from openeo.rest.udp import build_process_dict
+
+
+LOAD_BUFFER_M = 60
 
 
 def generate() -> dict:
@@ -49,8 +53,9 @@ def generate() -> dict:
     geometry = Parameter.geojson(
         name="geometry",
         description=(
-            "GeoJSON geometry (Polygon or MultiPolygon) defining the area "
-            "of interest. Statistics are spatially averaged over this geometry."
+            "GeoJSON geometry (Point, Polygon, or MultiPolygon) defining the "
+            "area of interest. Statistics are spatially averaged over the "
+            "original geometry."
         )
     )
 
@@ -80,11 +85,18 @@ def generate() -> dict:
 
     # ── load collection ───────────────────────────────────────────────────────
 
+    # Buffer only the load extent; aggregate_spatial still uses the original geometry.
+    load_extent = PGNode(
+        "vector_buffer",
+        arguments={"geometries": geometry, "distance": LOAD_BUFFER_M},
+    )
+
     cube = connection.datacube_from_process(
         process_id="load_collection",
         id=collection_id,
         bands=bands,
         temporal_extent=temporal_extent,
+        spatial_extent=load_extent,
     )
 
 
@@ -269,3 +281,5 @@ if __name__ == "__main__":
 
 
 
+
+# %%

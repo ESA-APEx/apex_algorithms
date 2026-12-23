@@ -34,7 +34,7 @@ When `period` is set to a calendar period such as `"month"`, `"dekad"`, or `"yea
 |-------------------|-------------|
 | `collection_id`   | *(optional, default: `SENTINEL2_L2A`)* The identifier of the EO collection to use (e.g. `SENTINEL2_L2A`, `SENTINEL1_GRD`). The collection must be available on the target backend. |
 | `bands`           | Band names to process (e.g. `["B04", "B08"]` for Sentinel-2 Red and NIR). Must be provided so that output columns can be labelled (e.g. `B04_min`, `B04_max`, …). |
-| `geometry`        | GeoJSON geometry (Polygon or MultiPolygon) defining the area of interest. Statistics are spatially averaged over this geometry. |
+| `geometry`        | GeoJSON geometry (`Point`, `Polygon`, or `MultiPolygon`) defining the area of interest. Statistics are spatially averaged over the original geometry. |
 | `temporal_extent` | Two-element array specifying the start and end date (e.g. `["2023-05-01", "2023-07-31"]`). |
 | `period`          | *(optional, default: `null`)* Temporal aggregation period. One of `"year"`, `"month"`, `"week"`, `"dekad"`, `"day"`, or `null` for full mode. |
 
