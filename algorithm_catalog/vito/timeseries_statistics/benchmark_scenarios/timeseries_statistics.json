@@ -74,8 +74,8 @@
       }
     },
     "reference_data": {
-      "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks/gh-24225368486!tests_test_benchmarks.py__test_run_benchmark_timeseries_statistics_s2_full_!actual/job-results.json",
-      "timeseries.csv": "https://s3.waw3-1.cloudferro.com/apex-benchmarks/gh-24225368486!tests_test_benchmarks.py__test_run_benchmark_timeseries_statistics_s2_full_!actual/timeseries.csv"
+      "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP337!tests_test_benchmarks.py__test_run_benchmark_timeseries_statistics_s2_polygon_leeds_!actual/job-results.json",
+      "timeseries.csv": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP337!tests_test_benchmarks.py__test_run_benchmark_timeseries_statistics_s2_polygon_leeds_!actual/timeseries.csv"
     }
   },
   {
@@ -100,8 +100,8 @@
       }
     },
     "reference_data": {
-      "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks/gh-24225368486!tests_test_benchmarks.py__test_run_benchmark_timeseries_statistics_s2_full_!actual/job-results.json",
-      "timeseries.csv": "https://s3.waw3-1.cloudferro.com/apex-benchmarks/gh-24225368486!tests_test_benchmarks.py__test_run_benchmark_timeseries_statistics_s2_full_!actual/timeseries.csv"
+      "job-results.json": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP337!tests_test_benchmarks.py__test_run_benchmark_timeseries_statistics_s2_polygon_leeds_!actual/job-results.json",
+      "timeseries.csv": "https://s3.waw3-1.cloudferro.com/apex-benchmarks-internal/HP337!tests_test_benchmarks.py__test_run_benchmark_timeseries_statistics_s2_polygon_leeds_!actual/timeseries.csv"
     }
   }
 ]
