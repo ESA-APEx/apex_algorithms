@@ -53,8 +53,9 @@ def generate() -> dict:
     geometry = Parameter.geojson(
         name="geometry",
         description=(
-            "GeoJSON geometry (Polygon or MultiPolygon) defining the area "
-            "of interest. Statistics are spatially averaged over this geometry."
+            "GeoJSON geometry (Point, Polygon, or MultiPolygon) defining the "
+            "area of interest. Statistics are spatially averaged over the "
+            "original geometry."
         )
     )
 
